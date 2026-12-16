@@ -1,0 +1,1 @@
+https://geoserveis.icgc.cat/servei/catalunya/orto-territorial/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortofoto_color_2025&STYLES=&CRS=EPSG%3A25831&BBOX=347900%2C4548530%2C353850%2C4554750&WIDTH=2350&HEIGHT=2457&FORMAT=image%2Fjpeg

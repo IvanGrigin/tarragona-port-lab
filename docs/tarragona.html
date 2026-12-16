@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarragona Port Lab | Operations simulator</title>
+<link rel="stylesheet" href="operations.css">
+<script defer src="decisions-data.js"></script>
+<script defer src="operations.js"></script>
+</head>
+<body>
+<a class="skip" href="#workbench">Skip to scenarios</a>
+<header class="site"><div class="frame bar">
+  <a class="brand" href="#home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Tarragona<small>Port Lab</small></span></a>
+  <nav aria-label="Primary"><a href="simulator.html">Live simulator ↗</a><a href="#workbench">Scenarios</a><a href="#sources">Data &amp; models</a></nav>
+  <span class="edition">Smart Port Logistics 2026</span>
+</div></header>
+<main id="home">
+  <section class="hero" aria-labelledby="headline">
+    <img class="harbour" src="harbour.jpg" alt="" width="1969" height="1200">
+    <div class="frame hero-inner">
+      <div class="hero-copy">
+        <p class="eyebrow"><span></span> Operations simulator</p>
+        <h1 id="headline">A port in<br>motion<span>.</span></h1>
+        <p class="intro">Reroute trucks, plan terminal arrivals and review weather alerts using open data from Tarragona.</p>
+        <a class="cta" href="#workbench">Explore scenarios <span aria-hidden="true">↓</span></a>
+      </div>
+      <a class="credit" href="https://commons.wikimedia.org/wiki/File:Vista_a%C3%A8ria_del_Port_de_Tarragona.jpg">Tarragona harbour · APT, CC BY-SA 4.0 ↗</a>
+    </div>
+  </section>
+  <div class="frame workbench" id="workbench" tabindex="-1">
+    <div class="section-top"><div><p class="eyebrow ink">Operations desk</p><h2>Choose a scenario</h2></div><p>16 December 2026 <span class="divider">/</span> Tarragona, Spain</p></div>
+    <div class="switcher" role="group" aria-label="Choose a scenario">
+      <button type="button" class="scenario" data-module="mobility" aria-pressed="true" aria-controls="mobility"><b>01</b><span>Road access<small>Route around a closure</small></span><i aria-hidden="true">↗</i></button>
+      <button type="button" class="scenario" data-module="logistics" aria-pressed="false" aria-controls="logistics"><b>02</b><span>Terminal arrivals<small>Assign loading slots</small></span><i aria-hidden="true">↗</i></button>
+      <button type="button" class="scenario" data-module="climate" aria-pressed="false" aria-controls="climate"><b>03</b><span>Weather response<small>Review wind alerts</small></span><i aria-hidden="true">↗</i></button>
+    </div>
+
+    <section class="module" id="mobility" aria-labelledby="mobility-title">
+      <div class="module-head"><div><p class="eyebrow ink">Polígon Francolí → Eix Transversal</p><h3 id="mobility-title">Keep the approach open</h3></div><span class="tag">OSM road network</span></div>
+      <div class="split">
+        <div class="visual map-visual">
+          <div class="visual-top"><strong>Approach to Eix Transversal</strong><span>↑ N</span></div>
+          <canvas id="road-map" role="img" aria-label="Road map with highlighted route and simulated closure"></canvas>
+          <div class="legend"><span><i></i> Current route</span><span><i class="dashed"></i> Closed segment</span><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></div>
+        </div>
+        <aside class="control">
+          <label for="road-select">Simulate a road closure</label>
+          <select id="road-select"></select>
+          <p class="metric" id="road-metric" aria-live="polite"></p>
+          <p class="detail" id="road-detail"></p>
+          <button type="button" class="quiet" id="reset-road">Clear closure</button>
+        </aside>
+      </div>
+      <details><summary>Model and verification</summary><p>Shortest distance on the directed map graph, recalculated after excluding the selected OSM way. The model tests each road on the reference path individually. Turn restrictions and port access permissions need local verification.</p></details>
+    </section>
+
+    <section class="module" id="logistics" aria-labelledby="logistics-title" hidden>
+      <div class="module-head"><div><p class="eyebrow ink">SEA · Dispatch planning</p><h3 id="logistics-title">Fit arrivals into the shift</h3></div><span class="tag">Simulated bookings</span></div>
+      <div class="split">
+        <div class="visual light-visual">
+          <div class="visual-top"><strong>Loading capacity</strong><span>20 min / slot</span></div>
+          <div class="slots" id="slots"></div>
+          <p class="visual-note">Each filled block represents a truck assigned to the slot.</p>
+        </div>
+        <aside class="control">
+          <label for="capacity">Trucks per slot</label><select id="capacity"></select>
+          <label class="checkbox"><input type="checkbox" id="disruption"> Lose two places at 09:20</label>
+          <p class="metric" id="booking-metric" aria-live="polite"></p>
+          <p class="detail" id="booking-detail"></p>
+        </aside>
+      </div>
+      <details><summary>Assignments and deadline exceptions</summary><div class="scroll"><table><thead><tr><th>Truck</th><th>Requested</th><th>Latest</th><th>Priority weight</th><th>Assigned</th></tr></thead><tbody id="jobs"></tbody></table></div></details>
+      <div class="evidence">
+        <div><p class="eyebrow ink">Official gate counts</p><h4>How busy is the port?</h4><p>Actual Eix Transversal truck movements against two forecasts built from 2025. The 2025 median had the lower error on this test.</p><p id="forecast-score" class="detail"></p></div>
+        <figure><canvas id="forecast-chart" role="img" aria-label="Monthly truck movements, historical median and same-month forecast"></canvas><figcaption class="legend"><span><i class="blue"></i> Recorded</span><span><i class="orange"></i> 2025 median</span><span><i class="grey"></i> Same month</span></figcaption></figure>
+      </div>
+      <details><summary>Monthly counts and forecasts</summary><div class="scroll"><table><thead><tr><th>Month</th><th>Recorded</th><th>2025 median</th><th>Same month in 2025</th></tr></thead><tbody id="monthly-data"></tbody></table></div></details>
+    </section>
+
+    <section class="module" id="climate" aria-labelledby="climate-title" hidden>
+      <div class="module-head"><div><p class="eyebrow ink">QCM · Port Control</p><h3 id="climate-title">Review a wind alert</h3></div><span class="tag">Recorded wind · Replay</span></div>
+      <div class="split">
+        <div class="visual light-visual">
+          <div class="visual-top"><strong>Hourly maximum wind</strong><span>15–16 Dec · local time</span></div>
+          <canvas id="wind-chart" role="img" aria-label="Observed maximum wind, test threshold and flagged periods"></canvas>
+          <div class="legend"><span><i class="blue"></i> Recorded wind</span><span><i class="orange"></i> Review period</span></div>
+        </div>
+        <aside class="control">
+          <label for="threshold">Demo threshold <output id="threshold-value"></output></label>
+          <input type="range" id="threshold" min="14" max="24" value="18">
+          <label for="switch-cost">Cost of changing state</label><select id="switch-cost"><option value="0">0 · Follow readings</option><option value="12" selected>12 · Smooth brief changes</option><option value="30">30 · Fewer changes</option><option value="60">60 · High switching cost</option></select>
+          <p class="metric" id="alert-metric" aria-live="polite"></p>
+          <p class="detail" id="alert-detail"></p>
+        </aside>
+      </div>
+      <div id="review-queue"></div>
+      <details><summary>Observations and model limits</summary><p>The model balances wind above or below the demonstration threshold against the cost of changing state. It runs in hindsight on one day of readings. The threshold is for exploration and does not establish a safety alert or confirmed damage.</p><div class="scroll"><table><thead><tr><th>Local time</th><th>Maximum wind, km/h</th></tr></thead><tbody id="wind-data"></tbody></table></div></details>
+    </section>
+  </div>
+</main>
+<footer id="sources"><div class="frame foot">
+  <div><strong>Tarragona Port Lab</strong><p>Smart Port Logistics 2026 · Independent prototype</p></div>
+  <nav aria-label="Data and model references"><a href="MATHEMATICS.md">Mathematical models</a><a href="TARRAGONA.md">Data sources</a><a href="index.html">Operations simulator</a></nav>
+</div></footer>
+</body>
+</html>

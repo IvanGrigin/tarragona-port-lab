@@ -1,0 +1,30 @@
+# Tarragona Port Lab · Operations simulator
+
+Open `docs/index.html` in Chrome or Safari. The map, data, engine and interaction work offline. Start the clock or advance in one-minute steps. Select a truck on the map or in the fleet menu. Inspect the cargo and position, then send a priority change, alternative destination, hold, resume, reroute, cancellation or a note. Apply the order, then wait for driver acknowledgement. The simulated radio takes the chosen one-way delay plus a fixed five-second readback. A moving truck completes the current link before stopping or changing its route. At overview zoom glyphs are enlarged for picking. Closely grouped trucks share a marker, and each remains available in the fleet selector.
+
+## Sources and units
+
+- The image is the public 2025 orthophoto from [ICGC](https://www.icgc.cat/es/Geoinformacion-i-mapas/Datos-y-productos/Imagen/Ortofoto-Territorial), CC BY 4.0, queried in ETRS89 / UTM zone 31N (EPSG:25831). The exact WMS request is in `data/simulator/orthophoto-url.txt`. A rectangle outside the image's survey coverage is masked in the viewer.
+- © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Combined extracts cover port roads and the Francolí and A-27 approaches. The build projects coordinates onto the same UTM grid and computes link lengths in metres. Traffic, distances, delays and service times use metres and seconds. Nodes and links are simplified as a centreline. The renderer does not invent connecting links.
+- Checkpoint label locations come from the [Port's official access map](https://www.porttarragona.cat/ca/port/situacio-accessos). Goods trucks enter through **Eix Transversal**. Moll de Reus and Moll de Llevant are shown for orientation only. The simulated control stops are on the inland OSM lift-gate nodes. Port-side yards, permitted vehicle path within private areas, cargo, loading and crane capacity are model assumptions. The PIF area is an official map location, with its simulator stop snapped to a connected road.
+- The model applies known OSM access, size tags, one-way links and supported via-node turns. Conditional restrictions, multisegment turn relations and the operational port clearance process are outside the demonstrated rule set.
+
+## Run a shift
+
+The reproducible 08:00–10:00 case starts with 100 synthetic shipments and a salted deterministic arrival pattern. The scenario includes a delayed vessel, timed closure, 10 additional requests, a wind restriction, a crane outage, a priority truck and recovery. You can apply additional events manually. The engine is discrete in one-second simulated time. It models queueing and admission at the gate, documentation and weighing, variable-duration yard operations and exit. It retains remaining service time on loss of capacity. The resource display uses available parallel service positions and a rolling estimate based on a snapshot of the queue.
+
+At each route calculation the engine searches directed links with a binary heap. Link costs include travel time. The coordinated policy accounts for locally measured occupancy and estimated reopening time. Link capacities, following clearance and reservations on modelled single-lane links restrict movement. The routing optimisation is a shortest-path calculation on the current snapshot, not an optimal joint circulation guarantee. Congestion weights, vehicle attributes and wind cutoffs are simulation assumptions.
+
+The policies use the same arrivals and scripted events. Order of arrival uses FIFO service, local priority changes each queue independently, and coordination adds waiting age, time-to-deadline, congestion-aware paths and workload-based reassignment. The report measures throughput, queue length, distance, waiting and resource downtime. For an unfinished user turn, its column covers the elapsed time shown on screen. Comparing it with a full simulation requires finishing the turn. The policies can trade extra driving for shorter queues. The report does not imply a Pareto improvement.
+
+The journal records road events, resource changes and radio send, receive and acknowledge times. Download the JSON before resetting a scenario to keep a local copy. On the Go instance an authorised browser can sync events to bounded rotating JSONL storage and receive Telegram instructions. Telegram uses a dedicated token and verifies the owner of the private chat. A static GitHub Pages session never sends simulation data to the VPS automatically.
+
+## Verification
+
+```sh
+node --test test_sim_engine.cjs
+
+(cd server && go test ./...)
+```
+
+Rebuild map data with Python and `pyproj` via `python3 build_sim_map.py`. The offline package contains the generated map and georeferenced ICGC image.
