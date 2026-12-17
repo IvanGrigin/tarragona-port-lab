@@ -113,3 +113,19 @@ test('messages with the same due time apply in submission order',()=>{
   shift.step(20);
   assert.equal(shift.fleet.get('TG-001').priority,90);
 });
+
+test('recorded cutoffs replay operator orders separately from shared external incidents',()=>{
+  const scenario={quantity:12,seconds:900,script:[],priorities:{standard:47}};
+  const s=new Shift(map,{scenario});
+  assert.equal(s.vehicles[0].priority,47);
+  s.step(81);s.external('wind',24);s.external('arrival',{kind:'standard',terminal:'central',origin:0,deadline:500});
+  s.operator('TG-001',{action:'priority',priority:96},{latency:10});s.step(249);
+  const frozen=s.recording(),a=new Shift(map,{scenario:frozen.scenario,actions:frozen.actions});
+  a.step(frozen.cutoff);
+  assert.deepEqual(a.report().items,s.report().items);
+  const b=new Shift(map,{mode:'baseline',scenario:frozen.scenario,actions:frozen.actions.filter(x=>x.type==='external')});
+  b.step(frozen.cutoff);
+  assert.equal(a.wind,b.wind);assert.equal(a.summary().released,b.summary().released);
+  assert.equal(a.vehicles[0].priority,96);assert.equal(b.vehicles[0].priority,47);
+  b.stopIntake();b.step(1000);assert.equal(b.summary().released,a.summary().released);
+});

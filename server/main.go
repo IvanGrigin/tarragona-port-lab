@@ -132,6 +132,7 @@ func auth(header, key string) bool {
 
 func routes(h *Hub, dir, key string, telegram bool) http.Handler {
 	mux := http.NewServeMux()
+	(&teamDesk{tasks: make(map[string]*Work)}).routes(mux, key)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprintln(w, `{"ok":true}`)

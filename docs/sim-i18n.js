@@ -191,6 +191,45 @@ Reequilibri de molles~Redistribución entre muelles~Quay workload redistribution
 Ordre del despatx~Orden del despacho~Dispatcher order~Команда диспетчера
 vehicles preposicionats~vehículos preposicionados~trucks placed on mapped links~машин размещено на дорогах
 
+Reptes~Retos~Challenges~Направления
+Treballadors~Personal~Crew~Сотрудники
+Terminal de carbó~Terminal de carbón~Coal terminal~Угольный терминал
+Alternatives de terminal~Alternativas de terminal~Terminal alternatives~Варианты терминалов
+Envia un nou càlcul de ruta~Solicita recalcular rutas~Request route recalculation~Запросить пересчёт маршрутов
+Edita l’escenari~Editar escenario~Scenario editor~Редактор сценария
+Configura arribades, incidències, prioritats i tarifes simulades. Aplicar reinicia el torn.~Configura llegadas, incidentes, prioridades y tarifas simuladas. Aplicar reinicia el turno.~Configure arrivals, incidents, priorities and simulated rates. Applying resets the shift.~Настройте прибытия, инциденты, приоритеты и условные тарифы. Применение перезапускает смену.
+Escenari JSON~Escenario JSON~Scenario JSON~Сценарий JSON
+Aplica l’escenari~Aplicar escenario~Apply scenario~Применить сценарий
+Carrega l’escenari actual~Cargar escenario actual~Load current scenario~Загрузить текущий сценарий
+Escenari aplicat.~Escenario aplicado.~Scenario applied.~Сценарий применён.
+Escenari no vàlid.~Escenario no válido.~Invalid scenario.~Сценарий не прошёл проверку.
+Congela el torn en aquest instant. Totes les estratègies reben les mateixes demandes i incidències. Només la teva columna repeteix les ordres manuals.~Congela el turno en este instante. Las estrategias reciben la misma demanda e incidencias. Solo tu columna repite las órdenes manuales.~Freeze the shift at this point. All strategies receive the same demand and incidents. Only your column replays manual orders.~Фиксирует смену в текущий момент. У стратегий одинаковые заявки и инциденты. Ручные команды повторяются только в вашей колонке.
+Desglossament per vehicle~Resumen por vehículo~Vehicle breakdown~Разбор по машинам
+Resultats per categoria~Resultados por categoría~Results by category~Результаты по категориям
+Incompatible cargo~Carga incompatible~Incompatible cargo~Несовместимый груз
+No road path~Sin ruta vial~No road path~Нет маршрута
+No exit path~Sin ruta de salida~No exit path~Нет маршрута до выезда
+Resource closed~Recurso cerrado~Resource closed~Ресурс закрыт
+Final~Fin~Completion~Завершение
+Sense estimació per a aquesta fase.~Sin estimación para esta fase.~No estimate for this stage.~На этом этапе оценка недоступна.
+Pendent al tall~Pendientes al corte~Open at cutoff~Открытые на момент среза
+Cancel·lats~Cancelados~Cancelled~Отменено
+Dins termini~Dentro del plazo~On time~В срок
+Fora de termini~Fuera de plazo~Overdue~Просрочено
+Prioritaris fora de termini~Prioritarios fuera de plazo~Priority jobs overdue~Приоритетные с просрочкой
+Retard acumulat (min)~Retraso acumulado (min)~Cumulative lateness (min)~Суммарная просрочка (мин)
+P50 / P95 / màx. espera (min)~P50 / P95 / espera máx. (min)~P50 / P95 / max wait (min)~Медиана / P95 / максимум ожидания (мин)
+Reassignacions~Reasignaciones~Reassignments~Переназначения
+Cost simulat (€)~Coste simulado (€)~Simulated cost (€)~Условные затраты (€)
+Final de drenatge~Fin de trabajos pendientes~Backlog clearance~Окончание разбора очереди
+Vehicle~Vehículo~Vehicle~Машина
+FIFO (km)~FIFO (km)~FIFO (km)~FIFO (км)
+Coordinació (km)~Coordinación (km)~Coordination (km)~Координация (км)
+Decisió~Decisión~Decision~Решение
+Categoria~Categoría~Category~Категория
+Tall de la comparació~Corte de comparación~Comparison cutoff~Момент сравнения
+Executant quatre repeticions…~Ejecutando cuatro repeticiones…~Running four replays…~Воспроизводятся четыре прогона…
+
 `;
   const codes=['source','es','en','ru'];
   const dict=new Map(table.trim().split('\n').map(line=>{const parts=line.split('~');return [parts[0],parts];}));

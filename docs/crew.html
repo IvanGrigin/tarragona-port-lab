@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarragona Port Lab | Crew</title><link rel="stylesheet" href="sim.css"><link rel="stylesheet" href="coal.css">
+<script defer src="crew.js"></script>
+</head>
+<body>
+<header class="top"><a class="brand" href="coal.html"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Port Lab</b></span></a><nav><select id="lang" aria-label="Language"><option value="en">EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav></header>
+<main class="proof">
+<p class="kicker" data-l="kicker">Cross-device shift demo</p>
+<h1 id="heading">Crew console</h1>
+<p class="lead" data-l="intro">Assignments are shared through the VPS. Work orders are temporary and intended for the simulation.</p>
+<section class="panel" id="dispatch">
+  <h2 data-l="dispatch">Issue an assignment</h2>
+  <form id="create">
+    <label for="key" data-l="key">Dispatcher key</label><input id="key" type="password" autocomplete="off" required>
+    <label for="kind" data-l="kind">Operation</label><select id="kind"><option value="Water" data-l="water">Water tanker</option><option value="Crane" data-l="crane">Crane</option><option value="Gate" data-l="gate">Gate</option><option value="Transport" data-l="transport">Transport</option></select>
+    <label for="brief" data-l="brief">Assignment</label><input id="brief" maxlength="240" required>
+    <label for="deadline" data-l="deadline">Local deadline or shift milestone</label><input id="deadline" maxlength="60">
+    <button class="primary" data-l="create">Create private task link</button>
+  </form>
+  <div id="dispatch-result" hidden>
+    <p class="fine" data-l="share">Open this link on the employee’s phone. Anyone with the link can update this specific assignment.</p>
+    <a id="worker-link" href="#" target="_blank" rel="noopener" data-l="workerLink">Open employee link</a>
+    <button type="button" id="copy" data-l="copy">Copy link</button>
+    <p id="dispatch-state" aria-live="polite"></p>
+  </div>
+</section>
+<section class="panel" id="employee" hidden>
+  <p class="kicker" id="role"></p><h2 id="assignment"></h2>
+  <p id="due"></p><p id="state" aria-live="polite"></p>
+  <label for="reply" data-l="reply">Update for dispatch</label><input id="reply" maxlength="240">
+  <button id="accept" class="primary" data-l="accept">Confirm receipt</button>
+  <button id="complete" class="primary" data-l="complete">Confirm completion</button>
+</section>
+<p id="error" class="fine" aria-live="polite"></p>
+<p id="offline" class="fine" hidden><a href="https://148-135-209-108.sslip.io:34171/port-lab/crew.html" data-l="vps">Open the shared VPS console</a></p>
+</main>
+</body>
+</html>

@@ -62,10 +62,56 @@
     urgent:{cargo:'Recanvis d’operació urgents', priority:90, mass:20, size:[3.5,12,2.45], seconds:220}
   };
   const phases = new Set(['scheduled','staged','driving','queued','servicing','hold','blocked','done','cancelled']);
+  const standardEvents=[
+    [900,'ship',780],[1500,'closure',null],[1800,'surge',10],
+    [2400,'wind',23],[2700,'crane',true],[3600,'urgent',1],
+    [4500,'wind',17],[4800,'crane',false]
+  ];
+  const defaultPriorities=Object.fromEntries(Object.entries(vehicles).map(([kind,v])=>[kind,v.priority]));
+  const defaultCosts={distance:1.10,waiting:36,delay:64,change:18};
+  function validEvent(kind,value,map){
+    switch(kind){
+      case 'wind': return Number.isFinite(value)&&value>=0&&value<=180;
+      case 'crane': return typeof value==='boolean';
+      case 'ship': return Number.isInteger(value)&&value>=0&&value<=86400;
+      case 'urgent': return value===1;
+      case 'surge': return Number.isInteger(value)&&value>0&&value<=500;
+      case 'closure': return typeof value==='number'?Number.isInteger(value)&&!!map.ways[value]:
+        !!value&&Number.isInteger(value.way)&&!!map.ways[value.way]&&Number.isInteger(value.duration)&&
+        value.duration>0&&value.duration<=86400&&(value.reopen===undefined||typeof value.reopen==='boolean');
+      case 'arrival': return !!value&&Object.hasOwn(vehicles,value.kind)&&map.terminals.some(t=>t[0]===value.terminal)&&
+        Number.isInteger(value.origin)&&!!map.origins[value.origin]&&Number.isInteger(value.deadline)&&
+        value.deadline>=0&&value.deadline<=86400;
+      default:return false;
+    }
+  }
+  function validateScenario(input,map){
+    const {seed=723,quantity=100,seconds=7200,stress=quantity>=10000}=input;
+    const script=input.script??standardEvents.filter(e=>e[0]<=seconds).map(([t,k,v])=>[t,k,k==='closure'?map.incidentWay:v]);
+    if(!Number.isInteger(seed)||seed<0||seed>4294967295||!Number.isInteger(quantity)||quantity<1||quantity>10000||
+      !Number.isInteger(seconds)||seconds<1||seconds>28800||typeof stress!=='boolean'||!Array.isArray(script)||script.length>300||
+      !script.every(r=>Array.isArray(r)&&r.length===3&&Number.isInteger(r[0])&&r[0]>=1&&r[0]<=seconds&&validEvent(r[1],r[2],map))){
+      throw new RangeError('Invalid scenario settings or event');
+    }
+    const priorities={...defaultPriorities,...input.priorities};
+    const costs={...defaultCosts,...input.costs};
+    for(const [k,v] of Object.entries(priorities)){
+      if(!Object.hasOwn(defaultPriorities,k)||!Number.isInteger(v)||v<0||v>100)throw new RangeError('Invalid priority');
+    }
+    for(const [k,v] of Object.entries(costs)){
+      if(!Object.hasOwn(defaultCosts,k)||!Number.isFinite(v)||v<0||v>10000)throw new RangeError('Invalid cost');
+    }
+    return {seed,quantity,seconds,stress,priorities,costs,script:structuredClone(script).sort((a,b)=>a[0]-b[0])};
+  }
+
   const stages = {gate:'Control d’entrada',weigh:'Bàscula',yard:'Operació al moll',out:'Control de sortida'};
 
   class Shift {
-    constructor(map,{mode='manual',seed=723,script=true,seconds=7200,quantity=100,stress=false}={}) {
+    constructor(map,{mode='manual',seed=723,script=true,seconds=7200,quantity=100,stress=false,scenario,actions=[]}={}) {
+      this.scenario=validateScenario(scenario??{seed,quantity,seconds,stress,script:script?undefined:[]},map);
+      ({seed,quantity,seconds,stress}=this.scenario);
+      this.actions=[];this.replayActions=structuredClone(actions);this.actionCursor=0;
+      this.decisions=[];this.revision=0;this.closedMode=mode;
       this.map=map; this.mode=mode; this.t=0; this.horizon=seconds; this.seed=seed;
       this.stress=stress;this.vehicles=[];this.fleet=new Map();this.radio=new Heap();this.messages=[];
       this.pending=new Map();this.lastMessage=new Map();this.conversations=new Map();this.events=[];
@@ -95,11 +141,7 @@
         if (!this.turns.has(key)) this.turns.set(key,[]);
         this.turns.get(key).push([to,kind]);
       }
-      if(script) this.script=[
-        [900,'ship',780],[1500,'closure',map.incidentWay],[1800,'surge',10],
-        [2400,'wind',23],[2700,'crane',true],[3600,'urgent',1],
-        [4500,'wind',17],[4800,'crane',false]
-      ]; else this.script=[];
+      this.script=structuredClone(this.scenario.script);
       this.event('shift', 'Comença el torn', mode);
       for(let i=0;i<quantity;i++){
         const origin=i%map.origins.length;
@@ -107,6 +149,7 @@
         if(stress){v.phase='staged';v.inStaging=true;this.staging[origin].push(v);this.staged++;}
       }
       if(stress){this.preload();this.event('shift','Prova de càrrega',`${quantity} · ${this.preloaded} · vehicles preposicionats`);}
+      this.replayTick();
     }
 
     random() {
@@ -123,7 +166,7 @@
       const spec=vehicles[type];
       const start=this.map.origins[origin??seq%this.map.origins.length][1];
       const target=terminal||(type==='inspection'?'west':this.map.terminals[seq%this.map.terminals.length][0]);
-      const v={id:`TG-${String(seq+1).padStart(3,'0')}`,kind:type,spec,priority:spec.priority,terminal:target,
+      const v={id:`TG-${String(seq+1).padStart(3,'0')}`,kind:type,spec,priority:this.scenario.priorities[type],terminal:target,redirects:0,
         start,node:start,at,due:due??at+(type==='urgent'?1150:1800+seq%5*60),phase:'scheduled',stage:'gate',
         goal:this.map.gates.entry,route:[],edge:null,entryWay:null,previousNode:null,
         progress:0,dist:0,wait:0,drive:0,service:0,planned:null,note:'',manualHold:false,
@@ -132,12 +175,46 @@
       if(!quiet) this.event('job','Nova ordre de transport',`${spec.cargo} · ${target}`,v.id);
       return v;
     }
+    external(kind,value){
+      if(kind==='closure'){
+        const v=typeof value==='number'?{way:value,duration:900}:value;
+        value={...v,reopen:this.closed.has(v.way)};
+      }
+      if(!validEvent(kind,value,this.map))throw new RangeError('Invalid event');
+      this.actions.push({t:this.t,type:'external',kind,value:structuredClone(value)});
+      this.apply(kind,value);
+    }
+    operator(id,order,options={}){
+      const message=this.send(id,order,options);
+      if(message)this.actions.push({t:this.t,type:'radio',id,order:structuredClone(order),options:{...options}});
+      return message;
+    }
+    operatorReplan(latency){
+      this.actions.push({t:this.t,type:'batch',latency});
+      this.batchReplan('Ordre del despatx',latency);
+    }
+    replayTick(){
+      while(this.replayActions[this.actionCursor]?.t===this.t){
+        const action=this.replayActions[this.actionCursor++];
+        if(action.type==='external')this.apply(action.kind,action.value);
+        if(action.type==='radio')this.send(action.id,action.order,action.options);
+        if(action.type==='batch')this.batchReplan('Ordre del despatx',action.latency);
+      }
+    }
+    recording(){
+      return {scenario:structuredClone(this.scenario),actions:structuredClone(this.actions),mode:this.mode,cutoff:this.t};
+    }
+    stopIntake(){
+      this.script=[];
+      this.vehicles=this.vehicles.filter(v=>v.at<=this.t);
+      this.horizon=this.t+14400;
+    }
     apply(kind,value) {
       if(kind==='closure') {
         const id=typeof value==='object'?value.way:value;
         if(!this.map.ways[id]) return;
         const reopen=typeof value==='object'?value.reopen:false;
-        if(reopen || this.closed.has(id)) this.closed.delete(id);
+        if(reopen || (typeof value!=='object'&&this.closed.has(id))) this.closed.delete(id);
         else this.closed.set(id,this.t+(typeof value==='object'?value.duration:900));
         this.cache.clear();this.trees.clear();
         this.event('road',this.closed.has(id)?'Via tancada':'Via oberta',`${this.map.ways[id][1]} · OSM ${this.map.ways[id][0]}`);
@@ -158,13 +235,14 @@
       }
       if(kind==='surge') for(let i=0;i<value;i++) this.add({at:this.t+i*13,quiet:i!==0});
       if(kind==='urgent') this.add({kind:'urgent',terminal:'central'});
+      if(kind==='arrival') this.add({...value,due:this.t+value.deadline});
     }
     send(id,order,{latency=12,readback=5,source='Web'}={}) {
       const vehicle=this.fleet.get(id);
       if(!vehicle||['cancelled','done'].includes(vehicle.phase)) return null;
       const actions=new Set(['priority','redirect','reroute','hold','resume','cancel','message']);
       if(!actions.has(order.action)) return null;
-      if(order.action==='redirect'&&!this.pin.has(order.terminal)) return null;
+      if(order.action==='redirect'&&!this.compatible(vehicle,order.terminal)) return null;
       if(order.action==='priority'&&(!Number.isInteger(order.priority)||order.priority<0||order.priority>100)) return null;
       const sent=this.t,received=sent+Math.max(1,Math.round(Number(latency)||1));
       const m={id:`C-${this.messages.length+1}`,vehicle:id,order,sent,received,
@@ -218,7 +296,7 @@
             if(v.edge!==null) v.retask='cancel';
             else this.cancel(v);
           }
-          if(action==='redirect'&&v.stage!=='out'&&this.pin.has(terminal)) {
+          if(action==='redirect'&&v.stage!=='out'&&this.compatible(v,terminal)&&v.terminal!==terminal) {
             const previous=v.terminal;
             v.terminal=terminal;
             if(v.stage==='yard') {
@@ -507,6 +585,7 @@
         for(const r of this.resources) this.serve(r);
         if(this.mode==='joint'&&this.t%90===0) this.rebalance();
         this.maxQueue=Math.max(this.maxQueue,this.resources.reduce((n,r)=>n+r.queue.length,0));
+        this.replayTick();
       }
     }
     preload(){
@@ -553,30 +632,113 @@
         }
       }
     }
+    compatible(v,terminal){
+      return this.pin.has(terminal)&&(v.kind!=='inspection'||terminal==='west');
+    }
+    travel(v,node){
+      if(v.node===node)return {seconds:0,metres:0,last:null};
+      const route=this.closed.size&&!this.stress?this.shortest(v,node):this.sharedShortest(v,node);
+      if(!route)return null;
+      let seconds=0,metres=0,last=null;
+      for(const i of route){
+        const e=this.map.edges[i];
+        seconds+=Math.max(0,(this.closed.get(e[2])||0)-this.t-seconds);
+        seconds+=e[3]/(Math.min(e[4],55)/3.6)*(1+.7*((this.edgeUsers.get(i)?.size||0)/this.capacity(e))**2);
+        metres+=e[3];last=e;
+      }
+      return {seconds,metres,last};
+    }
+    load(r){
+      let work=0;
+      for(const a of r.active)work+=a.remaining;
+      for(const q of r.queue)if(!q.manualHold)work+=this.duration(q,r);
+      return work;
+    }
+    waitEstimate(r,work,eta){
+      const cap=this.resourceCap(r);
+      if(!cap||(r.wind&&this.wind>=r.wind))return Infinity;
+      const available=r.id==='navarra'?Math.max(0,this.vesselUntil-this.t):0;
+      return Math.max(0,available+work/cap-eta);
+    }
+    terminalOptions(v,loads){
+      if(!v||v.manualHold||['out'].includes(v.stage)||['done','cancelled','staged','servicing'].includes(v.phase))return [];
+      let probe={...v},prefix=0,prefixM=0;
+      if(v.edge!==null){
+        const e=this.map.edges[v.edge];
+        prefixM=e[3]-v.progress;prefix=prefixM/(Math.min(e[4],55)/3.6);
+        probe={...probe,node:e[1],entryWay:e[2],previousNode:e[0],edge:null};
+      }
+      if(v.stage==='gate'||v.stage==='weigh'){
+        const route=this.travel(probe,this.map.gates.entry);
+        if(!route)return [];
+        prefix+=route.seconds;prefixM+=route.metres;
+        for(const stage of v.stage==='gate'?['gate','weigh']:['weigh']){
+          const r=this.byResource.get(stage);
+          const work=this.load(r)-(r.queue.items.has(v.id)?this.duration(v,r):0);
+          prefix+=this.waitEstimate(r,work,prefix)+this.duration(v,r);
+        }
+        probe={...probe,node:this.map.gates.entry,permit:true,entryWay:route.last?.[2]??probe.entryWay,previousNode:route.last?.[0]??probe.previousNode};
+      }
+      const costs=this.scenario.costs;
+      return this.map.terminals.map(([id])=>{
+        if(!this.compatible(v,id))return {id,reason:'Incompatible cargo'};
+        const r=this.byResource.get(id),haul=this.travel(probe,r.node);
+        if(!haul)return {id,reason:'No road path'};
+        const toYard=prefix+haul.seconds;
+        const queuedWork=(loads?.get(id)??this.load(r))-(r.queue.items.has(v.id)?this.duration(v,r):0);
+        const waiting=this.waitEstimate(r,queuedWork,toYard);
+        if(!Number.isFinite(waiting))return {id,reason:'Resource closed'};
+        const out=this.travel({...probe,node:r.node,entryWay:haul.last?.[2]??probe.entryWay,previousNode:haul.last?.[0]??probe.previousNode},this.map.gates.exit);
+        if(!out)return {id,reason:'No exit path'};
+        const toExit=toYard+waiting+this.duration(v,r)+out.seconds;
+        const gate=this.byResource.get('out'),exitWait=this.waitEstimate(gate,this.load(gate),toExit);
+        const finish=this.t+toExit+exitWait+this.duration(v,gate);
+        const metres=prefixM+haul.metres+out.metres;
+        const delay=Math.max(0,finish-v.due);
+        const cost=costs.distance*metres/1000+costs.waiting*(waiting+exitWait)/3600+
+          costs.delay*(1+v.priority/100)*delay/3600+(id!==v.terminal?costs.change:0);
+        return {id,arrival:this.t+toYard,finish,waiting,metres,delay,cost};
+      });
+    }
     rebalance(){
-      const pool=this.resources.filter(r=>this.pin.has(r.id)&&this.capacityAt(r)>0);
-      if(!pool.length) return;
-      const loads=new Map(pool.map(r=>[r.id,
-        [...r.active.map(x=>x.remaining),...[...r.queue].map(v=>this.duration(v,r))]
-          .reduce((a,b)=>a+b,0)/this.capacityAt(r)]));
-      for(const v of this.vehicles){
-        if(v.stage!=='yard'||v.kind==='inspection'||v.manualHold||
-          !['driving','queued','blocked'].includes(v.phase)||
-          this.t<(v.nextRebalance||0)||this.pending.has(v.id+':redirect')) continue;
-        const here=this.map.nodes[v.node];
-        const predict=r=>{
-          const there=this.map.nodes[r.node];
-          return (loads.get(r.id)??Infinity)+Math.hypot(here[0]-there[0],here[1]-there[1])/9;
-        };
-        const target=pool.reduce((a,b)=>predict(a)<=predict(b)?a:b);
-        const current=this.byResource.get(v.terminal);
-        if(target.id!==v.terminal&&predict(current)-predict(target)>520){
-          this.send(v.id,{action:'redirect',terminal:target.id,note:'Reequilibri de molles'},
-            {source:'Coordinació'});
-          v.nextRebalance=Infinity;
-          loads.set(target.id,loads.get(target.id)+this.duration(v,target)/this.capacityAt(target));
+      const pool=this.resources.filter(r=>this.pin.has(r.id));
+      const loads=new Map(pool.map(r=>[r.id,this.load(r)]));
+      const candidates=this.vehicles.filter(v=>v.stage==='yard'&&v.kind!=='inspection'&&!v.manualHold&&
+        ['driving','queued','blocked'].includes(v.phase)&&this.t>=(v.nextRebalance||0)&&!this.pending.has(v.id+':redirect'));
+      candidates.sort((a,b)=>b.priority-a.priority||a.due-b.due||a.id.localeCompare(b.id));
+      for(const v of candidates.slice(0,64)){
+        const options=this.terminalOptions(v,loads);
+        const current=options.find(x=>x.id===v.terminal);
+        const best=options.filter(x=>!x.reason).sort((a,b)=>a.cost-b.cost)[0];
+        if(!best||best.id===v.terminal||(!(current?.reason)&&(!(current?.cost-best.cost>2)||best.finish>=current.finish)))continue;
+        if(this.send(v.id,{action:'redirect',terminal:best.id,note:'Reequilibri de molles',
+          decision:{at:this.t,from:v.terminal,to:best.id,options}}, {source:'Coordinació'})){
+          v.nextRebalance=this.t+600;
+          loads.set(v.terminal,Math.max(0,loads.get(v.terminal)-this.duration(v,this.byResource.get(v.terminal))*(v.phase==='queued'?1:0)));
+          loads.set(best.id,loads.get(best.id)+this.duration(v,this.byResource.get(best.id)));
         }
       }
+    }
+    report(){
+      const items=this.vehicles.filter(v=>v.at<=this.t).map(v=>({id:v.id,kind:v.kind,priority:v.priority,phase:v.phase,
+        terminal:v.terminal,wait:v.wait,metres:v.dist,finished:v.finished,due:v.due,redirects:v.redirects,
+        late:v.phase==='cancelled'?null:Math.max(0,(v.finished??this.t)-v.due)}));
+      const waits=items.map(v=>v.wait).sort((a,b)=>a-b);
+      const percentile=p=>waits[Math.max(0,Math.ceil(p*waits.length)-1)]??0;
+      const byKind={};
+      let late=0,lateSeconds=0,onTime=0,cancelled=0,redirects=0,priorityLate=0,cost=0;
+      for(const v of items){
+        const k=byKind[v.kind]??={total:0,done:0,late:0,open:0,cancelled:0};
+        k.total++;redirects+=v.redirects;
+        if(v.phase==='done'){k.done++;if(v.late===0)onTime++;}
+        else if(v.phase==='cancelled'){cancelled++;k.cancelled++;}
+        else k.open++;
+        if(v.late>0){late++;k.late++;lateSeconds+=v.late;if(v.priority>=80)priorityLate++;}
+        cost+=this.scenario.costs.distance*v.metres/1000+this.scenario.costs.waiting*v.wait/3600+
+          this.scenario.costs.delay*(1+v.priority/100)*(v.late??0)/3600+this.scenario.costs.change*v.redirects;
+      }
+      return {...this.summary(),items,byKind,median:percentile(.5),p95:percentile(.95),maxWait:percentile(1),
+        late,lateSeconds,onTime,cancelled,redirects,priorityLate,cost,decisions:structuredClone(this.decisions)};
     }
     position(v){
       if(v.edge===null){
@@ -602,7 +764,7 @@
         busyHours:this.resources.reduce((s,r)=>s+r.busy,0)/3600,computeMs:this.cpuMs};
     }
   }
-  const api={Shift,clock,vehicles,stages};
+  const api={Shift,clock,vehicles,stages,validateScenario,defaultCosts,defaultPriorities};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   else root.PortSim=api;
 })(globalThis);

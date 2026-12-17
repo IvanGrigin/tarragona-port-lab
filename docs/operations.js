@@ -252,3 +252,6 @@ for (const button of buttons) {
 const canvasObserver=new ResizeObserver(() => {drawRoad();drawForecast();drawWind();});
 ['road-map','forecast-chart','wind-chart'].forEach(id => canvasObserver.observe(byId(id)));
 renderRoad();
+// Deep links let each challenge start directly on its own workbench module.
+const initialTrack=new URLSearchParams(location.search).get('track');
+if(initialTrack)buttons.find(button=>button.dataset.module===initialTrack)?.click();

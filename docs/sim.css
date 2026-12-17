@@ -25,3 +25,8 @@ footer{padding:10px clamp(14px,2.5vw,36px) 24px;color:var(--muted);display:flex;
 .map-tools{flex-wrap:wrap;right:10px;pointer-events:none}.map-tools button{pointer-events:auto}
 @media(max-width:600px){.map-hint{top:85px}.map-tools button{min-height:32px}}
 @media(max-width:520px){.top nav a.math-link{display:inline}.top nav a:not(.math-link){display:none}}
+#scenario-json{width:100%;margin:8px 0;padding:9px;color:var(--ink);background:#101923;border:1px solid var(--line);border-radius:4px;font:.8rem ui-monospace,monospace}
+#scenario-state{margin-top:5px;font-size:.81rem}.vehicle-options summary,#distance-detail summary,#category-detail summary,#dispatch-scenario summary{cursor:pointer;font-weight:650}
+.vehicle-options{margin:9px 0;font-size:.83rem}.terminal-option{padding:7px 0;border-bottom:1px solid var(--line);font-size:.77rem}.terminal-option strong{display:block}.terminal-option button{margin-top:4px}
+#distance-detail,#category-detail{margin-top:9px}.top .math-link:first-of-type{color:var(--orange)}
+@media(max-width:520px){.top nav a.showcase-link{display:inline}}

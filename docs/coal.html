@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarragona Port Lab | Coal operations</title>
+<link rel="stylesheet" href="sim.css">
+<link rel="stylesheet" href="coal.css?v=coal1">
+<script defer src="coal-engine.js?v=coal1"></script>
+<script defer src="coal-ui.js?v=coal1"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Port Lab</b></span></a>
+  <nav aria-label="Navigation"><a href="challenges.html" data-l="tracks">Challenges</a><a href="crew.html" data-l="crew">Crew</a><a href="simulator.html" data-l="road">Road dispatch</a><a href="#method" data-l="method">Model</a>
+  <select id="lang" aria-label="Language"><option value="en">EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav>
+</header>
+<main class="coal">
+  <section class="coal-banner">
+    <div><p class="kicker" data-l="subtitle">Moll de Catalunya · Demonstration shift</p>
+    <h1 data-l="title">Coal operations control</h1>
+    <p data-l="intro">Manage a 30,000 tonne vessel call from crane to stockyard under resource and weather limits.</p></div>
+    <div class="coal-clock"><b id="time">06:00</b><div class="toolbar"><button id="run" class="primary" data-l="start">Start</button><button id="advance" data-l="advance">+30 min</button><button id="reset-coal" data-l="reset">Reset</button></div></div>
+  </section>
+  <section class="coal-metrics" aria-label="Key metrics">
+    <div><span data-l="unloaded">Unloaded from vessel</span><strong id="unloaded">0 t</strong></div>
+    <div><span data-l="massleft">Still on board</span><strong id="left">30,000 t</strong></div>
+    <div><span data-l="eta">Projected completion</span><strong id="eta">—</strong></div>
+    <div><span data-l="delay">Projected delay</span><strong id="delay">—</strong></div>
+    <div><span data-l="cost">Cost to date</span><strong id="total">€0</strong></div>
+  </section>
+  <div class="coal-main">
+    <aside class="panel"><p class="kicker" data-l="station">Terminal status</p><h2 data-l="weather">Weather and resources</h2>
+      <dl id="resources-coal"></dl>
+      <h3 data-l="intervene">Inject an incident</h3>
+      <div class="coal-buttons"><button data-event="weather" data-l="storm">Wind surge</button><button data-event="crane" data-l="crane">Crane failure</button><button data-event="water" data-l="tanker">Empty tanker</button><button data-event="conveyor" data-l="belt">Conveyor outage</button><button data-event="absence" data-l="abs">Absent operator</button><button data-event="road" data-l="roadEvent">Haul road closed</button><button data-event="ship" data-l="ship">Delay vessel</button></div>
+    </aside>
+    <section class="panel coal-map">
+      <div class="coal-maphead"><div><p class="kicker" data-l="flow">Material flow</p><h2 data-l="port">Port of Tarragona</h2></div><b id="rate">0 t/h</b></div>
+      <figure><img src="tarragona-ortho.jpg" alt="" width="2350" height="2457"><span class="wind-arrow" id="bearing" aria-hidden="true">➤</span>
+      <div class="map-overlay"><strong data-l="georef">Tarragona orthophoto</strong><small data-l="schem">Flow diagram is schematic</small></div>
+      <figcaption><a href="https://www.icgc.cat/es/Geoinformacion-i-mapas/Datos-y-productos/Imagen/Ortofoto-Territorial">ICGC · 2025 · CC BY 4.0</a></figcaption></figure>
+      <div class="flow" id="flow"></div>
+    </section>
+    <section class="panel"><p class="kicker" data-l="planning">Forward planning</p><h2 data-l="choices">Compare plans</h2>
+      <p class="fine" data-l="forecastNote">Only weather already announced in this shift is used. Unannounced incidents are excluded.</p>
+      <button id="forecast" class="primary" data-l="doForecast">Forecast from now</button>
+      <div id="options"></div>
+    </section>
+  </div>
+  <div class="coal-bottom">
+    <section class="panel"><h2 data-l="production">Production and dust</h2><canvas id="chart" role="img"></canvas><p class="fine" data-l="plot">Cumulative coal offloaded (t) and relative dust index (0–120). The dust index is simulated.</p><div id="graph-data" class="fine"></div></section>
+    <section class="panel"><h2 data-l="journal">Shift events</h2><ol class="logs" id="coal-log"></ol></section>
+  </div>
+  <details class="panel coalition" id="coal-crew-schedule">
+  <summary data-l="roster">Shift roster and assignments</summary>
+  <div class="flow" id="shift-roster"></div>
+  <div class="table-wrap"><table id="equipment-crew"></table></div>
+</details>
+<details class="panel coalition" id="setup"><summary data-l="scenario">Scenario settings</summary><form id="scenario">
+    <label><span data-l="mass">Coal (t)</span><input id="mass" type="number" min="500" max="90000" value="30000" required></label>
+    <label><span data-l="actual">Arrival after 06:00 (min)</span><input id="arrival" type="number" min="0" max="1440" value="45" required></label>
+    <label><span data-l="deadline">Deadline after 06:00 (min)</span><input id="deadline" type="number" min="60" max="4320" value="1440" required></label>
+    <label><span data-l="strategy">Strategy</span><select id="strategy"><option value="forecast" data-l="forecastMode">Forecast-led</option><option value="reactive" data-l="reactive">Reactive</option><option value="fixed" data-l="fixed">Fixed plan</option></select></label>
+    <button class="primary" data-l="apply">Start new scenario</button>
+  </form></details>
+  <section class="panel coalition"><p class="kicker" data-l="repro">Identical conditions</p>
+    <h2 data-l="experiment">Policy experiment</h2>
+    <p class="fine" data-l="experimentNote">All three policies replay the same vessel, weather and failures. Manual operating decisions are excluded from the comparison.</p>
+    <button id="compare" class="primary" data-l="replay">Replay all policies</button>
+    <button id="save" data-l="export">Export shift JSON</button>
+    <div class="table-wrap"><table id="report" hidden></table></div>
+  </section>
+  <details class="panel coalition" id="method" open><summary data-l="method">Model</summary>
+    <p data-l="calc">Mass is conserved across vessel, hopper, truck loads, loader buffer, stockyard and dispatched material. Cranes respect buffer capacity, a weather multiplier, qualified staffing and the simulated dust budget. The planner tests three policies on a clone and ranks feasible outcomes by modelled cost.</p>
+    <p class="formula">M₀ = Mship + Mhopper + Σ Mtruck + Mapron + Myard + Mexit<br>Dnext = 0.60 D + α(weather, watering) · tonnes<br>C = Cvessel + Cdelay + Clabour + Cfuel + Cwater + Cpower + Ccrane + Cloader + Creserve</p>
+    <p data-l="limits">All fleet sizes, operating thresholds, the storage slice and cost rates are demonstration assumptions. The relative dust index is not PM10 or PM2.5. The selected plan is best only among tested controls with the available forecasts.</p>
+    <p><a href="https://www.porttarragona.cat/en/services-business/business/traffic-type/minerals" data-l="source">Tarragona Port Authority · Minerals</a> · <a href="https://www.porttarragona.cat/files/docs/Port/Port_Sostenible/Guia_Buenas_Practicas_PortdeTarragona.pdf" data-l="guide">Bulk handling guide</a></p>
+  </details>
+</main>
+</body>
+</html>
