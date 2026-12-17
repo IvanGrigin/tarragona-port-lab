@@ -26,6 +26,36 @@
 <h3>¿Qué pasa si se llena el aparcamiento?</h3><p>El camión que aún no ha salido espera en origen. El que ya está en carretera necesita una alternativa autorizada, y eso hay que acordarlo con el puerto y el ayuntamiento antes del piloto.</p>
 <h3>¿Es justo quitar puntos a un conductor?</h3><p>Solo si una persona confirma que la demora fue voluntaria. Hay causas exentas, derecho a reclamar y recuperar los puntos, un máximo por visita y ningún cobro automático.</p>
 <h3>¿Está conectado con los sistemas del puerto?</h3><p>No. Es un prototipo con cuentas de prueba y una API preparada. Conectar SIT/SAP y SEA requiere al puerto.</p>
+<h2>Si nos sobran 40 segundos</h2>
+<p>Se dice después de la diapositiva 5, en una sola tirada:</p>
+<p>¿Y quién gana con esto? El transportista, porque su camión pasa menos tiempo parado. La terminal, porque recibe los camiones repartidos. El puerto, porque saca más camiones con la misma puerta. El conductor, porque sabe cuándo le toca, también si es extranjero y viene una sola vez: se registra con su pasaporte antes de salir. Y no usamos reconocimiento facial: guardamos los datos mínimos para abrirle la puerta.</p>
+<h2>Economía: quién paga y quién gana</h2>
+<p>Tres tipos de cifras, que no se mezclan: <strong>publicado por el puerto</strong> (130 → 80 min con SEA y 45.000 h ahorradas al mes, octubre de 2024, sin método publicado), <strong>nuestra simulación</strong> (109,8 → 88,1 min, es decir 21,7 min menos por viaje) y <strong>supuestos</strong> (todos los euros y litros de esta tabla).</p>
+<div style="overflow-x:auto"><table style="border-collapse:collapse;min-width:640px;font-size:15px" border="1" cellpadding="8">
+<thead><tr><th>Participante</th><th>Qué pone</th><th>Qué gana</th><th>Ejemplo, con supuestos</th></tr></thead>
+<tbody>
+<tr><td>Transportista</td><td>Registrar flota y conductores, reservar</td><td>Horas de camión y conductor</td><td>Si la hora de camión parado cuesta 30 €, 21,7 min son unos 11 € por viaje</td></tr>
+<tr><td>Terminal</td><td>Publicar su capacidad por hora, confirmar fin de carga</td><td>Menos picos y menos plazas interiores bloqueadas</td><td>En la simulación salen 22,7 camiones por hora en lugar de 19,3 con los mismos puestos</td></tr>
+<tr><td>Autoridad Portuaria</td><td>Integración con SIT/SAP y SEA, personal para el piloto, aparcamiento</td><td>Más capacidad sin ampliar la puerta, datos de entrada y salida</td><td>El coste de integración no lo conocemos; sale del piloto</td></tr>
+<tr><td>Conductor</td><td>Acreditarse antes, seguir el aviso</td><td>Sabe cuándo entra, espera en un aparcamiento y no en la carretera</td><td>Las causas ajenas a él (avería, control, descanso, terminal) no le restan puntos</td></tr>
+<tr><td>Ciudad y medio ambiente</td><td>-</td><td>Menos motores al ralentí junto al acceso</td><td>Si los 21,7 min fueran enteros al ralentí a 2,5 l/h: unos 0,9 l de gasóleo y 2,4 kg de CO₂ por viaje. Es una cota superior: fuera se puede esperar con el motor apagado</td></tr>
+</tbody></table></div>
+<p>No multiplicamos estas cifras por todo el tráfico del puerto: antes hay que medir el efecto en un piloto.</p>
+<h2>Incentivos a la puntualidad</h2>
+<p>El prototipo calcula un riesgo de 0 a 100 para empresa, conductor y camión. Cada visita puntual resta 2 puntos; un exceso de estancia suma 8, un retraso 10, una ausencia 15 y un incidente en el control 30. El riesgo decide la probabilidad de inspección al entrar: desde un 3 % hasta algo más del 50 %. Así, a quien cumple se le para menos.</p>
+<p>Al salir, el prototipo compara la estancia con la norma de su tipo de carga. Si la supera, marca el bono como perdido y <strong>calcula</strong> un recargo de ejemplo de 10 € por cada 15 minutos iniciados. No cobra nada: la tarifa, si la hay, la fija la Autoridad Portuaria, y proponemos empezar el piloto sin recargos.</p>
+<h2>El conductor extranjero que viene una vez</h2>
+<ol><li>Su empresa lo registra antes del viaje con pasaporte o documento de identidad de la UE y permiso C o CE.</li>
+<li>El sistema comprueba que no falte nada ni haya caducado. El despachador aprueba al conductor y al camión.</li>
+<li>La empresa reserva la franja, el conductor hace la formación de seguridad y recibe el pase en el móvil.</li>
+<li>En la puerta se comparan matrícula, remolque y documento, y si se declararon, peso y precinto.</li>
+<li>Si llega sin nada de esto, no bloquea el carril: va al Centro de Acreditaciones (D), como hoy.</li></ol>
+<h2>Legal</h2>
+<p><strong>Protección de datos (RGPD).</strong> Del documento guardamos el tipo, los cuatro últimos caracteres y un hash con sal, nunca el número completo. No hay biometría. El fichero de datos está cifrado. Para un piloto faltan la base jurídica acordada con el puerto, los plazos de conservación y la evaluación de impacto.</p>
+<p><strong>Confidencialidad de las terminales.</strong> Cada transportista ve solo sus reservas, sus conductores y sus puntos. Qué puede ver una terminal de otra hay que acordarlo antes del piloto; el prototipo no tiene todavía cuentas de terminal.</p>
+<p><strong>Transportistas extranjeros e igualdad de trato.</strong> Las reglas y los puntos son los mismos para todos y no dependen de la nacionalidad. La interfaz está en varios idiomas y siempre queda la vía presencial, para que no tener la aplicación no signifique no poder entrar. Toda sanción la confirma una persona y se puede reclamar.</p>
+<h2>Si preguntan por los datos de 2025</h2>
+<p>Tenemos dos totales parecidos: 832.135 operaciones de camiones en el fichero «Dades 2025» de la organización y 823.137 movimientos sumando los informes mensuales publicados. Creemos que cuentan cosas distintas (lecturas en los accesos frente a movimientos informados), pero <strong>no está confirmado</strong>; es una pregunta para los mentores. Ninguno de los dos es el número de camiones distintos. Por el acceso Eix Transversal el resumen da 393.150 camiones.</p>
 <h2>El modelo, en detalle</h2><p>Esta parte no se recita. Es para quien quiera contestar preguntas técnicas.</p>
 <small>RETO 02　 /　 GUION</small><h2>Seguir el viaje completo</h2>
 <h3>1 · El problema</h3><p>Una cola corta puede engañarnos si los camiones esperan en otro lugar. Por eso seguimos el viaje desde que el vehículo está disponible hasta que abandona el recinto. También preguntamos qué ocurre después de la carga, cuando un vehículo parado todavía ocupa espacio interior.</p>
