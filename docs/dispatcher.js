@@ -21,6 +21,9 @@
     reviewDriver:['Driver {0} · {1} …{2} · licence {3} · {4}','Conductor {0} · {1} …{2} · permiso {3} · {4}','Водитель {0} · {1} …{2} · права {3} · {4}'],
     reviewVehicle:['Tractor {0} · trailer {1} · {2} · {3}','Tractora {0} · remolque {1} · {2} · {3}','Тягач {0} · прицеп {1} · {2} · {3}'],noProblems:['No document problems.','Sin problemas de documentación.','Проблем с документами нет.'],
     msgKicker:['To carriers','A transportistas','Перевозчикам'],msgTitle:['Messages','Mensajes','Сообщения'],msgTo:['Recipient','Destinatario','Кому'],msgText:['Message','Mensaje','Текст'],send:['Send','Enviar','Отправить'],all:['All carriers','Todos los transportistas','Всем перевозчикам'],noMsgs:['No messages yet.','Aún no hay mensajes.','Сообщений пока нет.'],
+    hOver:['Overstays','Excesos','Простои'],hFee:['Surcharge, €','Recargo, €','Доплата, €'],
+    riskTitle:['Risk rating: who to inspect first','Riesgo: a quién inspeccionar primero','Рейтинг риска: кого досматривать первым'],
+    hWho:['Company, driver or truck','Empresa, conductor o camión','Компания, водитель или машина'],hRisk:['Risk 0–100','Riesgo 0–100','Риск 0–100'],hWhy:['Why','Motivos','Почему'],
     statsKicker:['All recorded visits','Todas las visitas registradas','Все записанные визиты'],statsTitle:['Punctuality by carrier','Puntualidad por transportista','Пунктуальность по перевозчикам'],
     hhla:["Possible incentive, not a Tarragona rule: HHLA in Hamburg counts each haulier's unused bookings and limits its peak-hour bookings the following week when no-shows are too frequent, while off-peak slots stay open.",'Posible incentivo, no es una norma de Tarragona: HHLA en Hamburgo cuenta las reservas no usadas de cada transportista y, si hay demasiadas, limita sus reservas en horas punta la semana siguiente; las horas valle siguen abiertas.','Возможный стимул, а не правило Таррагоны: HHLA в Гамбурге считает неиспользованные брони каждого перевозчика и при частых неявках ограничивает ему брони в часы пик на следующей неделе, непиковые часы остаются доступны.'],
     demoTitle:['Demo day','Día de demostración','Демо-день'],resetNote:['Restore the synthetic demo day before a presentation. All bookings, gate events, messages and registrations are replaced.','Restaura el día sintético de demostración antes de una presentación. Se sustituyen todas las reservas, eventos, mensajes y registros.','Восстановить синтетический демо-день перед показом. Все брони, события КПП, сообщения и регистрации будут заменены.'],
@@ -46,7 +49,7 @@
     e_other:['Request failed ({0}).','La solicitud falló ({0}).','Запрос не выполнен ({0}).'],problemDriver:['Driver {0} ({1}): {2}','Conductor {0} ({1}): {2}','Водитель {0} ({1}): {2}'],problemVehicle:['Vehicle {0} ({1}): {2}','Vehículo {0} ({1}): {2}','Машина {0} ({1}): {2}']
   });
   const TERMINALS=['central','navarra','west'],CARGO=['standard','grain','meal','oil','chilled','inspection','urgent'],STATUS=['booked','accredited','in','out','noshow','cancelled'];
-  let data={visits:[],load:[],events:[],messages:[],reg:{companies:[],drivers:[],vehicles:[]},stats:[]},timer=0;
+  let data={visits:[],load:[],events:[],messages:[],reg:{companies:[],drivers:[],vehicles:[]},stats:[],ratings:[]},timer=0;
   const errText=err=>err.status===401?L('e_unauthorised'):(L('e_'+err.message)!=='e_'+err.message?L('e_'+err.message):err.message===L('offline')?err.message:L('e_other',err.message));
   const show=(id,err)=>{$(id).textContent=err?errText(err):'';if(err?.status===401)signOut();};
   function translateStatic(){
@@ -127,17 +130,20 @@
   }
   function renderStats(){
     const rows=[...data.stats].sort((a,b)=>b.noShow/Math.max(1,b.visits)-a.noShow/Math.max(1,a.visits)||b.late-a.late);
-    const head=el('tr',{},['hCarrier','hVisits','hOnTime','hLateN','hNoshow','hNoshowRate','hCancelled','hTurn'].map(k=>el('th',{scope:'col',textContent:L(k)})));
+    const head=el('tr',{},['hCarrier','hVisits','hOnTime','hLateN','hNoshow','hNoshowRate','hCancelled','hTurn','hOver','hFee'].map(k=>el('th',{scope:'col',textContent:L(k)})));
     $('stats').replaceChildren(el('thead',{},head),el('tbody',{},rows.map(r=>el('tr',{},[el('th',{scope:'row',textContent:company(r.carrier)}),
-      ...[r.visits,r.onTime,r.late,r.noShow,`${Math.round(100*r.noShow/Math.max(1,r.visits))} %`,r.cancelled,r.turnroundMinutes?r.turnroundMinutes.toFixed(0):'—'].map(x=>el('td',{textContent:String(x)}))]))));
+      ...[r.visits,r.onTime,r.late,r.noShow,`${Math.round(100*r.noShow/Math.max(1,r.visits))} %`,r.cancelled,r.turnroundMinutes?r.turnroundMinutes.toFixed(0):'—',r.overstays||0,r.surchargeEUR||0].map(x=>el('td',{textContent:String(x)}))]))));
+    $('risk').replaceChildren(el('thead',{},el('tr',{},['hWho','hRisk','hWhy'].map(k=>el('th',{scope:'col',textContent:L(k)})))),
+      el('tbody',{},data.ratings.slice(0,12).map(r=>el('tr',{},[el('th',{scope:'row',textContent:r.label}),
+        el('td',{textContent:r.risk+(r.blocked?' · ⛔':'')}),el('td',{textContent:(r.reasons||[]).join('; ')||'—'})]))));
   }
   function render(){translateStatic();renderKpis();renderHeat();renderVisits();renderLog();renderRegistrations();renderMessages();renderStats();}
   async function refresh(){
     const day=C.dayParam(0);
     try{
-      const [visits,load,events,messages,reg,stats]=await Promise.all([C.api(ROLE,'/visits?day='+day),C.api(ROLE,'/load?day='+day),
-        C.api(ROLE,'/events?day='+day),C.api(ROLE,'/messages'),C.api(ROLE,'/register'),C.api(ROLE,'/stats')]);
-      data={visits,load,events,messages,reg,stats};
+      const [visits,load,events,messages,reg,stats,ratings]=await Promise.all([C.api(ROLE,'/visits?day='+day),C.api(ROLE,'/load?day='+day),
+        C.api(ROLE,'/events?day='+day),C.api(ROLE,'/messages'),C.api(ROLE,'/register'),C.api(ROLE,'/stats'),C.api(ROLE,'/ratings')]);
+      data={visits,load,events,messages,reg,stats,ratings};
       if(!$('dlg').open)render();else renderLog();
       show('visit-err');
     }catch(err){show('visit-err',err);}

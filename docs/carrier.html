@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="cabinet.css?v=t26">
 <script defer src="pass.js?v=t20"></script>
 <script defer src="cabinet.js?v=t39"></script>
-<script defer src="carrier.js?v=t26b"></script>
+<script defer src="carrier.js?v=t41"></script>
 <script defer src="comments.js?v=t21"></script>
 <link rel="stylesheet" href="mobile.css?v=t40">
 </head>
@@ -60,6 +60,8 @@
           <div><span class="cab-fine" data-l="slotPick">Pick an hour. Colour shows free places.</span><div id="slots" class="slots"></div>
             <div class="legend"><span><i style="background:#1f4a2b"></i><span data-l="lg_free">many free</span></span><span><i style="background:#5a4a1d"></i><span data-l="lg_mid">filling up</span></span><span><i style="background:#6b2f2f"></i><span data-l="lg_low">last place</span></span><span><i style="background:#2a2f36"></i><span data-l="lg_full">full</span></span></div></div>
           <label><span data-l="sea">SEA reference (optional)</span><input id="b-sea" maxlength="30"></label>
+          <label><span data-l="netKg">Cargo weight, kg (optional, checked on the weighbridge)</span><input id="b-net" type="number" min="0" max="60000" inputmode="numeric"></label>
+          <label><span data-l="seal">Seal number (optional, checked at the gate)</span><input id="b-seal" maxlength="30" autocomplete="off"></label>
           <button class="primary" data-l="bookBtn">Book slot</button>
           <output id="book-msg" class="cab-msg"></output>
         </form>

@@ -61,7 +61,13 @@
     name:['Name','Nombre','Имя'],doc:['Document','Documento','Документ'],last4:['last 4','últimos 4','последние 4'],licence:['Licence','Permiso','Права'],
     receipt:['E-receipt','Recibo electrónico','Электронная квитанция'],inAt:['In','Entrada','Въезд'],outAt:['Out','Salida','Выезд'],
     minutes:['Time in port','Tiempo en puerto','Время в порту'],min:['min','min','мин'],onTime:['On time','A tiempo','Вовремя'],late:['Late','Tarde','С опозданием'],
-    yes:['yes','sí','да'],no:['no','no','нет']
+    yes:['yes','sí','да'],no:['no','no','нет'],
+    typeGross:['Weighbridge reading, kg (declared cargo {0} kg)','Peso en báscula, kg (carga declarada {0} kg)','Показание весов, кг (заявлен груз {0} кг)'],
+    typeSeal:['Seal number on the truck','Número de precinto en el camión','Номер пломбы на машине'],
+    v_SEAL_MISMATCH:['Seal does not match','El precinto no coincide','Пломба не та'],
+    v_WEIGHT_MISMATCH:['Weight does not match','El peso no coincide','Вес не сходится'],
+    h_SEAL_MISMATCH:['Do not admit. Hold the truck for inspection. The incident is recorded.','No admitir. Retener el camión para inspección. El incidente queda registrado.','Не впускать. Задержать машину для досмотра. Инцидент записан.'],
+    h_WEIGHT_MISMATCH:['More than 5 % away from the declared cargo. Hold for inspection. The incident is recorded.','Más de un 5 % de diferencia con la carga declarada. Retener para inspección. El incidente queda registrado.','Расхождение с заявленным грузом больше 5 %. Задержать для досмотра. Инцидент записан.']
   });
   let mode='in';
 
@@ -88,7 +94,7 @@
     else if(payload)body.push(dl([['terminal',L('t_'+payload.terminal)],['window',`${C.fmtTime(payload.from)}–${C.fmtTime(payload.to)}`]]));
     const hint={EARLY:'h_EARLY',LATE:'h_LATE',NOT_ACCREDITED:'h_NOT_ACCREDITED',NOT_FOUND:'h_NOT_FOUND',ALREADY_INSIDE:'h_ALREADY_INSIDE',
       NO_ACTIVE_BOOKING:'h_NO_ACTIVE_BOOKING',NOT_INSIDE:'h_NOT_INSIDE',WRONG_PLATE:'h_WRONG_PLATE',OFFLINE_VALID:'h_OFFLINE',
-      WRONG_DRIVER:'h_WRONG_DRIVER',WRONG_TRAILER:'h_WRONG_TRAILER',BLOCKED:'h_BLOCKED'}[decision];
+      SEAL_MISMATCH:'h_SEAL_MISMATCH',WEIGHT_MISMATCH:'h_WEIGHT_MISMATCH',WRONG_DRIVER:'h_WRONG_DRIVER',WRONG_TRAILER:'h_WRONG_TRAILER',BLOCKED:'h_BLOCKED'}[decision];
     if(hint)body.push(el('p',{textContent:L(hint,String(Math.max(0,minutes||0)))}));
     if(decision==='EXIT'&&visit?.receipt){
       const r=visit.receipt;
@@ -110,11 +116,14 @@
       // The server keeps the document's last characters; the officer types what the document and trailer show.
       if(driver)body.push(el('div',{className:'card'},[el('strong',{textContent:L('driverCard')}),dl([['name',driver.name],['doc',driver.docType],['licence',driver.licence]])]));
       const doc=el('input',{maxLength:6,autocomplete:'off',className:'plate-input'}),trailer=el('input',{maxLength:12,autocomplete:'off',className:'plate-input'});
+      const gross=el('input',{type:'number',min:1,max:100000,inputMode:'numeric',className:'plate-input'}),seal=el('input',{maxLength:30,autocomplete:'off',className:'plate-input'});
       body.push(el('label',{},[el('span',{textContent:L('typeDoc')}),doc]),el('label',{},[el('span',{textContent:L('typeTrailer')}),trailer]));
+      if(visit?.netKg)body.push(el('label',{},[el('span',{textContent:L('typeGross',String(visit.netKg))}),gross]));
+      if(visit?.sealed)body.push(el('label',{},[el('span',{textContent:L('typeSeal')}),seal]));
       const go=el('button',{type:'button',className:'yes',textContent:L('confirmEntry')});
       go.onclick=async()=>{
         go.disabled=true;
-        try{const r=await C.api(ROLE,'/gate',{method:'POST',body:{...lastQuery,docLast4:doc.value.trim(),trailer:trailer.value.trim()}});showVerdict(r.decision,r);}
+        try{const r=await C.api(ROLE,'/gate',{method:'POST',body:{...lastQuery,docLast4:doc.value.trim(),trailer:trailer.value.trim(),grossKg:parseInt(gross.value,10)||0,seal:seal.value.trim()}});showVerdict(r.decision,r);}
         catch(err){go.disabled=false;$('v-body').append(el('p',{textContent:err.message}));}
       };
       const cancel=el('button',{type:'button',textContent:L('next')});cancel.onclick=closeVerdict;

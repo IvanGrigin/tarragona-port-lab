@@ -145,6 +145,9 @@ type Visit struct {
 	SEA       string    `json:"sea"`
 	Driver    string    `json:"driver"`
 	Vehicle   string    `json:"vehicle"`
+	NetKg     int       `json:"netKg,omitempty"`
+	Sealed    bool      `json:"sealed,omitempty"`
+	SealHash  string    `json:"sealHash,omitempty"`
 	InAt      time.Time `json:"inAt,omitempty"`
 	StayUntil time.Time `json:"stayUntil,omitempty"`
 	Inspect   bool      `json:"inspect,omitempty"`
@@ -166,6 +169,8 @@ type GateEvent struct {
 	Direction string    `json:"direction"`
 	Decision  string    `json:"decision"`
 	Minutes   int       `json:"minutes,omitempty"`
+	Prev      string    `json:"prev,omitempty"`
+	Hash      string    `json:"hash,omitempty"`
 }
 
 type CabMessage struct {
@@ -230,6 +235,9 @@ func newCabinet(path string, codes map[string]role, origin string, now func() ti
 	c := &cabinet{path: path, codes: codes, origin: origin, now: now}
 	if path != "" {
 		if data, err := os.ReadFile(path); err == nil {
+			if data, err = openState(data); err != nil {
+				return nil, err
+			}
 			if err := json.Unmarshal(data, &c.st); err != nil {
 				return nil, err
 			}
@@ -276,6 +284,9 @@ func (c *cabinet) save() error {
 	}
 	data, err := json.Marshal(c.st)
 	if err != nil {
+		return err
+	}
+	if data, err = sealState(data); err != nil {
 		return err
 	}
 	if err := os.WriteFile(c.path+".tmp", data, 0600); err != nil {
@@ -808,6 +819,8 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			Terminal string    `json:"terminal"`
 			SEA      string    `json:"sea"`
 			From     time.Time `json:"from"`
+			NetKg    int       `json:"netKg"`
+			Seal     string    `json:"seal"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in) != nil {
 			fail(w, 400, "invalid body")
@@ -843,6 +856,10 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			fail(w, 409, "slot full")
 		case len(in.SEA) > 30:
 			fail(w, 400, "sea")
+		case in.NetKg < 0 || in.NetKg > 60000:
+			fail(w, 400, "net weight")
+		case len(in.Seal) > 30:
+			fail(w, 400, "seal")
 		default:
 			for _, v := range c.st.Visits {
 				if (v.Plate == veh.Plate || v.Driver == drv.ID) && active(v.Status) && v.From.Equal(hour) {
@@ -852,7 +869,10 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			}
 			v := &Visit{ID: c.nextID("V"), Carrier: who.Carrier, Plate: veh.Plate, Trailer: veh.Trailer, Cargo: class.Key, Body: veh.Body,
 				Terminal: in.Terminal, From: hour, To: hour.Add(time.Hour), SEA: strings.TrimSpace(in.SEA), Driver: drv.ID, Vehicle: veh.ID,
-				Status: "booked", History: []Change{{now, who.Carrier, "booked"}}}
+				NetKg: in.NetKg, Status: "booked", History: []Change{{now, who.Carrier, "booked"}}}
+			if seal := normPlate(in.Seal); seal != "" {
+				v.Sealed, v.SealHash = true, c.sealHash(seal)
+			}
 			c.st.Visits = append(c.st.Visits, v)
 			writeJSON(w, 201, v)
 			return true
@@ -948,6 +968,8 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			Direction string `json:"direction"`
 			DocLast4  string `json:"docLast4"`
 			Trailer   string `json:"trailer"`
+			GrossKg   int    `json:"grossKg"`
+			Seal      string `json:"seal"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in) != nil || (in.Direction != "in" && in.Direction != "out") {
 			fail(w, 400, "invalid body")
@@ -972,6 +994,10 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			if v != nil {
 				ev.Visit, ev.Plate = v.ID, v.Plate
 			}
+			if n := len(c.st.Events); n > 0 {
+				ev.Prev = c.st.Events[n-1].Hash
+			}
+			ev.Hash = eventHash(ev)
 			c.st.Events = append(c.st.Events, ev)
 			if len(c.st.Events) > 20000 {
 				c.st.Events = c.st.Events[len(c.st.Events)-20000:]
@@ -1052,8 +1078,16 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		}
 		// Identity binding: the officer types what the document and the trailer plate show; nothing is recorded until they match.
 		doc, trailer := normPlate(in.DocLast4), normPlate(in.Trailer)
-		if doc == "" || (best.Trailer != "" && trailer == "") {
-			extra["needs"] = []string{"docLast4", "trailer"}
+		seal := normPlate(in.Seal)
+		if doc == "" || (best.Trailer != "" && trailer == "") || (best.NetKg > 0 && in.GrossKg <= 0) || (best.Sealed && seal == "") {
+			needs := []string{"docLast4", "trailer"}
+			if best.NetKg > 0 {
+				needs = append(needs, "grossKg")
+			}
+			if best.Sealed {
+				needs = append(needs, "seal")
+			}
+			extra["needs"] = needs
 			ev.Decision = "CHECK_DOCUMENT"
 			resp := map[string]any{"decision": "CHECK_DOCUMENT", "visit": best, "needs": extra["needs"]}
 			if drv != nil {
@@ -1073,6 +1107,14 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			c.incident(best, "wrong_trailer", trailer, now)
 			return decide(best, "WRONG_TRAILER", 0)
 		}
+		if best.Sealed && c.sealHash(seal) != best.SealHash {
+			c.incident(best, "seal_mismatch", seal, now)
+			return decide(best, "SEAL_MISMATCH", 0)
+		}
+		if best.NetKg > 0 && !weightMatches(best.Body, best.NetKg, in.GrossKg) {
+			c.incident(best, "weight_mismatch", fmt.Sprintf("%d kg", in.GrossKg), now)
+			return decide(best, "WEIGHT_MISMATCH", 0)
+		}
 		score, reasons := c.visitRisk(best)
 		best.Inspect, best.InspectP = drawInspection(score)
 		extra["risk"], extra["riskReasons"], extra["inspect"], extra["inspectProbability"] = score, reasons, best.Inspect, best.InspectP
@@ -1084,6 +1126,11 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		return decide(best, "ADMIT", 0)
 	})
 
+	handle("GET /api/cab/audit", "dispatcher", func(w http.ResponseWriter, _ *http.Request, _ role, _ time.Time) bool {
+		ok, n := chainIntact(c.st.Events)
+		writeJSON(w, 200, map[string]any{"intact": ok, "events": n})
+		return false
+	})
 	handle("GET /api/cab/events", "dispatcher gate", func(w http.ResponseWriter, r *http.Request, who role, now time.Time) bool {
 		day := dayOf(r, now)
 		out := []GateEvent{}

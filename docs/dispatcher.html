@@ -30,7 +30,7 @@
 @media(max-width:1000px){.disp-grid{grid-template-columns:1fr}.disp .coal-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 <script defer src="cabinet.js?v=t39"></script>
-<script defer src="dispatcher.js?v=t32"></script>
+<script defer src="dispatcher.js?v=t41"></script>
 <script defer src="comments.js?v=t21"></script>
 <link rel="stylesheet" href="mobile.css?v=t40">
 </head>
@@ -114,6 +114,8 @@
     <section class="panel">
       <div class="panel-head tight"><p class="kicker" data-l="statsKicker">All recorded visits</p><h2 data-l="statsTitle">Punctuality by carrier</h2></div>
       <div class="table-wrap"><table id="stats"></table></div>
+      <div class="panel-head tight"><h2 data-l="riskTitle">Risk rating: who to inspect first</h2></div>
+      <div class="table-wrap"><table id="risk"></table></div>
       <p class="fine" data-l="hhla">Possible incentive, not a Tarragona rule: HHLA in Hamburg counts each haulier's unused bookings and limits its peak-hour bookings the following week when no-shows are too frequent, while off-peak slots stay open.</p>
     </section>
 

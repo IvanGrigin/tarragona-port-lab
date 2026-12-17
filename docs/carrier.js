@@ -45,6 +45,9 @@ C.add({
   passTitle:['Digital pass','Pase digital','Цифровой пропуск'],checkCode:['Check code','Código de control','Проверочный код'],copy:['Copy code','Copiar código','Скопировать код'],
   driverLink:["Open on the driver's phone","Abrir en el móvil del conductor",'Открыть на телефоне водителя'],copied:['Copied','Copiado','Скопировано'],
   cancel:['Cancel','Cancelar','Отменить'],accredit:['Driver induction','Inducción','Инструктаж водителя'],none:['Nothing yet.','Nada todavía.','Пока ничего.'],
+  netKg:['Cargo weight, kg (optional, checked on the weighbridge)','Peso de la carga, kg (opcional, se comprueba en báscula)','Вес груза, кг (необязательно, сверяется на весах)'],
+  seal:['Seal number (optional, checked at the gate)','Número de precinto (opcional, se comprueba en el acceso)','Номер пломбы (необязательно, сверяется на КПП)'],
+  overTh:['Overstays','Excesos de estancia','Простои сверх нормы'],feeTh:['Surcharge, €','Recargo, €','Доплата, €'],
   carriersTh:['Carrier','Transportista','Перевозчик'],visitsTh:['Visits','Visitas','Визиты'],onTimeTh:['On time','Puntuales','Вовремя'],lateTh:['Late','Tarde','Опоздали'],
   noShowTh:['No-show','No presentados','Неявки'],cancelledTh:['Cancelled','Canceladas','Отменены'],turnTh:['Avg. time inside (min)','Tiempo medio dentro (min)','Среднее время внутри (мин)'],
   statsNote:['On time: admitted within the booked hour ±30 min. Late and no-show shares can limit peak-hour booking, as at HHLA Hamburg.',
@@ -204,7 +207,7 @@ $('book').onsubmit=async e=>{
   e.preventDefault();
   if(!slot){show($('book-msg'),L('slotPick'),'bad');return;}
   try{
-    const v=await C.api('carrier','/visits',{method:'POST',body:{driver:$('b-driver').value,vehicle:$('b-vehicle').value,cargo:$('b-cargo').value,
+    const v=await C.api('carrier','/visits',{method:'POST',body:{driver:$('b-driver').value,vehicle:$('b-vehicle').value,netKg:parseInt($('b-net').value,10)||0,seal:$('b-seal').value.trim(),cargo:$('b-cargo').value,
       terminal:$('b-terminal').value,from:slot,sea:$('b-sea').value}});
     show($('book-msg'),`${v.id} · ${L('booked')}`,'good');$('b-sea').value='';openInduction(v);renderSlots();
   }catch(err){show($('book-msg'),errText(err),'bad');}
@@ -265,7 +268,7 @@ async function renderMessages(){
 }
 async function renderStats(){
   const rows=await C.api('carrier','/stats');
-  table($('t-stats'),['carriersTh','visitsTh','onTimeTh','lateTh','noShowTh','cancelledTh','turnTh'],rows.map(r=>[r.carrier,r.visits,r.onTime,r.late,r.noShow,r.cancelled,r.turnroundMinutes?r.turnroundMinutes.toFixed(0):'—']));
+  table($('t-stats'),['carriersTh','visitsTh','onTimeTh','lateTh','noShowTh','cancelledTh','turnTh','overTh','feeTh'],rows.map(r=>[r.carrier,r.visits,r.onTime,r.late,r.noShow,r.cancelled,r.turnroundMinutes?r.turnroundMinutes.toFixed(0):'—',r.overstays||0,r.surchargeEUR||0]));
 }
 
 $('day').onchange=refresh;
