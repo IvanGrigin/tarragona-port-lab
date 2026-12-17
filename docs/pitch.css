@@ -3,3 +3,5 @@ html{scroll-snap-type:y proximity}.cards{display:grid;grid-template-columns:repe
 @media screen and (max-width:720px){.cards{grid-template-columns:1fr}p{font-size:18px}}
 @page{size:13.33in 7.5in;margin:0}
 @media print{main>div{height:7.49in;min-height:0;break-inside:avoid}body{print-color-adjust:exact}section{padding:0}.primary,.ghost{display:none}}
+.port-fact{font-size:18px!important;border-left:4px solid var(--accent);padding-left:16px;margin:-8px 0 28px!important}.port-fact strong{display:block;font-size:34px;letter-spacing:-.03em;color:var(--accent)}.port-fact small{display:block;color:#c3d0da;letter-spacing:0;font-weight:500;font-size:12px;margin-top:6px}
+@media print{.pc-btn,.pc-panel{display:none!important}main>div:nth-child(5) p{font-size:19px}}
