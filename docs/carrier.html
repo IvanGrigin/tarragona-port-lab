@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarragona Port Lab | Carrier account</title>
+<link rel="stylesheet" href="sim.css?v=t18">
+<link rel="stylesheet" href="cabinet.css?v=t26">
+<script defer src="pass.js?v=t20"></script>
+<script defer src="cabinet.js?v=t26"></script>
+<script defer src="carrier.js?v=t26b"></script>
+<script defer src="comments.js?v=t21"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Port Lab</b></span></a>
+  <nav aria-label="Navigation"><a href="challenges.html" data-l="nav_tracks">Challenges</a><a href="dispatcher.html" data-l="dispatcher">Dispatcher</a><a href="gate.html" data-l="gate">Gate</a>
+  <select id="lang" aria-label="Language"><option value="en">EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav>
+</header>
+<main class="cab">
+  <p class="kicker" data-l="kicker">Challenge 2 · Carrier account</p>
+  <h1 data-l="title">Book, accredit, drive in</h1>
+  <p class="lead" data-l="intro">Register the company once, add drivers and vehicles, book a terminal slot and send the driver a digital pass. Documents are checked before the truck leaves.</p>
+
+  <section id="driver-view" hidden></section>
+
+  <form id="login" class="cab-login" hidden>
+    <label for="code" data-l="code">Access code</label>
+    <input id="code" type="password" autocomplete="off" required>
+    <button class="primary" data-l="signIn">Sign in</button>
+    <output id="login-msg" class="cab-msg"></output>
+    <p class="cab-fine" data-l="demoNote">Synthetic demo data. Codes for the demo are given by the team.</p>
+  </form>
+
+  <section id="app" hidden>
+    <div class="cab-bar"><span class="cab-who" id="who"></span><button id="signout" type="button" data-l="signOut">Sign out</button></div>
+    <div class="cab-tabs" role="tablist">
+      <button type="button" role="tab" data-tab="bookings" data-l="tab_bookings">Bookings</button>
+      <button type="button" role="tab" data-tab="book" data-l="tab_book">New booking</button>
+      <button type="button" role="tab" data-tab="fleet" data-l="tab_fleet">Fleet and drivers</button>
+      <button type="button" role="tab" data-tab="messages" data-l="tab_messages">Messages</button>
+      <button type="button" role="tab" data-tab="stats" data-l="tab_stats">Punctuality</button>
+    </div>
+
+    <section data-panel="bookings">
+      <div class="cab-row"><label><span data-l="day">Day</span> <select id="day"><option value="0" data-l="today">Today</option><option value="1" data-l="tomorrow">Tomorrow</option></select></label></div>
+      <ul id="visits" class="cab-list"></ul>
+    </section>
+
+    <section data-panel="book" hidden>
+      <div class="cab-grid">
+        <form id="book" class="cab-card cab-form">
+          <h2 data-l="tab_book">New booking</h2>
+          <label><span data-l="driver">Driver</span><select id="b-driver" required></select></label>
+          <label><span data-l="vehicle">Vehicle</span><select id="b-vehicle" required></select></label>
+          <label><span data-l="cargo">Cargo</span><select id="b-cargo" required></select></label>
+          <label><span data-l="terminal">Terminal</span><select id="b-terminal" required></select></label>
+          <label><span data-l="day">Day</span><select id="b-day"><option value="0" data-l="today">Today</option><option value="1" data-l="tomorrow">Tomorrow</option></select></label>
+          <div><span class="cab-fine" data-l="slotPick">Pick an hour. Colour shows free places.</span><div id="slots" class="slots"></div>
+            <div class="legend"><span><i style="background:#1f4a2b"></i><span data-l="lg_free">many free</span></span><span><i style="background:#5a4a1d"></i><span data-l="lg_mid">filling up</span></span><span><i style="background:#6b2f2f"></i><span data-l="lg_low">last place</span></span><span><i style="background:#2a2f36"></i><span data-l="lg_full">full</span></span></div></div>
+          <label><span data-l="sea">SEA reference (optional)</span><input id="b-sea" maxlength="30"></label>
+          <button class="primary" data-l="bookBtn">Book slot</button>
+          <output id="book-msg" class="cab-msg"></output>
+        </form>
+        <form id="induction" class="cab-card cab-form" hidden>
+          <h2 data-l="indTitle">Driver safety induction</h2>
+          <p class="cab-fine" data-l="indNote">Demo content, not official port rules. The driver answers on the phone before the trip; a correct induction issues the signed pass.</p>
+          <fieldset id="quiz"></fieldset>
+          <button class="primary" data-l="indBtn">Finish induction and issue the pass</button>
+          <output id="ind-msg" class="cab-msg"></output>
+        </form>
+      </div>
+    </section>
+
+    <section data-panel="fleet" hidden>
+      <div class="cab-grid">
+        <div class="cab-card">
+          <h2 data-l="company">Company</h2>
+          <div id="company"></div>
+          <form id="f-company" class="cab-form">
+            <label><span data-l="coName">Legal name</span><input id="co-name" maxlength="80" required></label>
+            <div class="cab-row"><label><span data-l="vat">VAT number</span><input id="co-vat" maxlength="20" required></label><label><span data-l="country">Country</span><input id="co-country" maxlength="2" value="ES" required></label></div>
+            <button data-l="coSave">Send for approval</button><output id="co-msg" class="cab-msg"></output>
+          </form>
+        </div>
+        <form id="f-driver" class="cab-card cab-form">
+          <h2 data-l="addDriver">Add driver</h2>
+          <label><span data-l="dName">Name as on the document</span><input id="d-name" maxlength="60" required></label>
+          <div class="cab-row"><label><span data-l="docType">Document</span><select id="d-doctype"><option>DNI</option><option>NIE</option><option value="PASSPORT">Passport</option><option value="EU_ID">EU ID</option></select></label>
+            <label><span data-l="docNumber">Number</span><input id="d-doc" maxlength="20" required autocomplete="off"></label></div>
+          <div class="cab-row"><label><span data-l="licence">Licence</span><select id="d-lic"><option>CE</option><option>C</option><option>C1E</option></select></label>
+            <label><span data-l="licExp">Licence valid until</span><input id="d-exp" type="date" required></label>
+            <label><span data-l="dLang">Language</span><select id="d-lang"><option>es</option><option>ca</option><option>en</option><option>fr</option><option>pt</option><option>ro</option><option>ru</option></select></label></div>
+          <p class="cab-fine" data-l="gdprDoc">Only the last four characters of the document are kept; the full number is stored as a one-way hash (GDPR data minimisation).</p>
+          <button data-l="save">Save and check</button><output id="d-msg" class="cab-msg"></output>
+        </form>
+        <form id="f-vehicle" class="cab-card cab-form">
+          <h2 data-l="addVehicle">Add vehicle</h2>
+          <div class="cab-row"><label><span data-l="plate">Tractor plate</span><input id="v-plate" maxlength="12" required></label><label><span data-l="trailer">Trailer plate</span><input id="v-trailer" maxlength="12"></label></div>
+          <label><span data-l="body">Body</span><select id="v-body"></select></label>
+          <div class="cab-row"><label><span data-l="itv">ITV valid until</span><input id="v-itv" type="date" required></label><label><span data-l="ins">Insurance valid until</span><input id="v-ins" type="date" required></label></div>
+          <label class="cab-row"><span><input id="v-adr" type="checkbox"> <span data-l="adr">ADR equipped</span></span></label>
+          <button data-l="save">Save and check</button><output id="v-msg" class="cab-msg"></output>
+        </form>
+      </div>
+      <h2 data-l="drivers">Drivers</h2><div class="cab-table"><table id="t-drivers"></table></div>
+      <h2 data-l="vehicles">Vehicles</h2><div class="cab-table"><table id="t-vehicles"></table></div>
+    </section>
+
+    <section data-panel="messages" hidden><ul id="messages" class="cab-list"></ul></section>
+    <section data-panel="stats" hidden><div class="cab-table"><table id="t-stats"></table></div>
+      <p class="cab-fine" data-l="statsNote">On time: admitted within the booked hour ±30 min. Late and no-show shares can limit peak-hour booking, as at HHLA Hamburg.</p></section>
+
+    <details class="panel coalition"><summary data-l="whyTitle">How this follows Asian and European ports</summary>
+      <p data-l="why1">One-time company registration with drivers and vehicles, document checks before arrival, a booking tied to the plate and a phone pass follow Shanghai E-Truck, Ningbo Yigangtong, Qingdao Yungangtong and Singapore Portnet.</p>
+      <p data-l="why2">Chinese gates also use face recognition. Biometric data are a special category under the GDPR, so here the gate officer compares the driver's document with the last four characters shown for the booking, and the plate camera plus the signed pass do the rest.</p>
+    </details>
+  </section>
+  <p><a href="challenges.html" data-l="back">Back to the challenges</a></p>
+</main>
+</body>
+</html>
