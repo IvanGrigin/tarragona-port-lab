@@ -1,0 +1,67 @@
+'use strict';
+// Shared client for the carrier, dispatcher and gate accounts (T-0026): API calls, sign-in by role code,
+// EN/ES/RU texts, cargo, terminal and status labels, Europe/Madrid times.
+(function(root){
+  const onPages=location.hostname.endsWith('github.io');
+  const BASE=onPages?'https://148-135-209-108.sslip.io:34171/port-lab/api/cab':'api/cab';
+  const LANGS=['en','es','ru'];
+  const store={get:k=>{try{return localStorage.getItem(k)||'';}catch{return '';}},set:(k,v)=>{try{localStorage.setItem(k,v);}catch{}},
+    del:k=>{try{localStorage.removeItem(k);}catch{}}};
+  let lang=LANGS.includes(store.get('portlab.language.v2'))?store.get('portlab.language.v2'):'en';
+  const T={
+    signIn:['Sign in','Entrar','Войти'],signOut:['Sign out','Salir','Выйти'],code:['Access code','Código de acceso','Код доступа'],
+    badCode:['This code is not valid for this account.','El código no es válido para esta cuenta.','Код не подходит для этого кабинета.'],
+    offline:['Server not reachable. Try again.','Servidor no disponible. Inténtalo de nuevo.','Сервер недоступен. Попробуйте ещё раз.'],
+    demoNote:['Synthetic demo data. Codes for the demo are given by the team.','Datos sintéticos de demostración. Los códigos los facilita el equipo.','Синтетические демо-данные. Коды для демонстрации выдаёт команда.'],
+    carrier:['Carrier','Transportista','Перевозчик'],dispatcher:['Dispatcher','Despachador','Диспетчер'],gate:['Gate','Control de acceso','КПП'],
+    // Cargo classes: frozen keys shared with the simulator and the server.
+    c_standard:['Container or general cargo','Contenedor o carga general','Контейнер или генеральный груз'],
+    c_grain:['Cereal in bulk','Cereal a granel','Зерно навалом'],c_meal:['Oilseed meal','Harina de oleaginosas','Шрот масличных'],
+    c_oil:['Vegetable oil','Aceite vegetal','Растительное масло'],c_chilled:['Fruit and perishables','Fruta y perecederos','Фрукты и скоропортящиеся'],
+    c_inspection:['Pending PIF inspection','Pendiente de inspección PIF','Ожидает досмотра PIF'],c_urgent:['Urgent spare parts','Recambios urgentes','Срочные запчасти'],
+    b_curtain:['curtain-sider','lona','тент'],b_tipper:['tipper','volquete','самосвал'],b_tanker:['tanker','cisterna','цистерна'],
+    b_reefer:['reefer','frigorífico','рефрижератор'],b_van:['van','furgoneta','фургон'],
+    t_central:['Moll de Castella · agri-food','Moll de Castella · agroalimentario','Моль-де-Кастелья · агро'],
+    t_navarra:['Moll d’Aragó i Navarra · agri-food and bulk','Moll d’Aragó i Navarra · agroalimentario y granel','Моль-д’Араго и Наварра · агро и навалочные'],
+    t_west:['Border inspection post (PIF)','Puesto de inspección fronteriza (PIF)','Пункт пограничного досмотра (PIF)'],
+    s_booked:['booked','reservado','забронирован'],s_accredited:['accredited','acreditado','допущен'],s_in:['inside','dentro','на территории'],
+    s_out:['left','salió','выехал'],s_cancelled:['cancelled','cancelado','отменён'],s_noshow:['no-show','no presentado','неявка'],
+    s_verified:['verified','verificado','проверен'],s_rejected:['rejected','rechazado','отклонён'],s_pending:['pending','pendiente','на проверке'],s_approved:['approved','aprobado','одобрен']
+  };
+  const L=(key,...args)=>{const row=T[key];let s=row?row[LANGS.indexOf(lang)]:key;args.forEach((a,i)=>{s=s.replace('{'+i+'}',a);});return s;};
+  const add=table=>Object.assign(T,table);
+  const setLang=next=>{if(LANGS.includes(next)){lang=next;store.set('portlab.language.v2',next);document.documentElement.lang=next;}};
+  const fmtTime=t=>new Date(t).toLocaleTimeString(lang,{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'});
+  const fmtDate=t=>new Date(t).toLocaleDateString(lang,{day:'2-digit',month:'short',timeZone:'Europe/Madrid'});
+  const fmtDateTime=t=>`${fmtDate(t)} ${fmtTime(t)}`;
+  // Start of a Europe/Madrid hour, dayOffset days from today, as a UTC ISO string.
+  function madridHour(dayOffset,hour){
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const guess=new Date(today+'T00:00:00Z');guess.setUTCDate(guess.getUTCDate()+dayOffset);guess.setUTCHours(hour);
+    const offset=new Date(guess.toLocaleString('en-US',{timeZone:'Europe/Madrid'}))-new Date(guess.toLocaleString('en-US',{timeZone:'UTC'}));
+    return new Date(guess.getTime()-offset).toISOString();
+  }
+  // Server day boundaries are UTC; the account pages ask for the UTC day of the Madrid date.
+  const dayParam=(offset=0)=>madridHour(offset,12).slice(0,10);
+  class ApiError extends Error{constructor(status,reason){super(reason||String(status));this.status=status;}}
+  const session=role=>store.get('portlab.cab.'+role);
+  async function api(role,path,{method='GET',body}={}){
+    let response;
+    try{
+      response=await fetch(BASE+path,{method,headers:{'X-Role-Code':session(role),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+    }catch{throw new ApiError(0,L('offline'));}
+    if(response.headers.get('Content-Type')?.includes('text/csv'))return response.text();
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new ApiError(response.status,data.error);
+    return data;
+  }
+  async function signIn(role,code){
+    store.set('portlab.cab.'+role,code.trim());
+    try{const me=await api(role,'/me');if(me.role!==role)throw new ApiError(401,'role');return me;}
+    catch(err){store.del('portlab.cab.'+role);throw err;}
+  }
+  const signOut=role=>store.del('portlab.cab.'+role);
+  async function config(){const r=await fetch(BASE+'/config');if(!r.ok)throw new ApiError(r.status);return r.json();}
+  const el=(tag,props={},kids=[])=>{const n=Object.assign(document.createElement(tag),props);n.append(...[].concat(kids).filter(k=>k!=null));return n;};
+  root.Cabinet={BASE,L,add,setLang,lang:()=>lang,LANGS,api,signIn,signOut,session,config,fmtTime,fmtDate,fmtDateTime,madridHour,dayParam,el,ApiError,store};
+})(globalThis);
