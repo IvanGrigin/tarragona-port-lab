@@ -856,7 +856,31 @@
         busyHours:this.resources.reduce((s,r)=>s+r.busy,0)/3600,computeMs:this.cpuMs};
     }
   }
-  const api={Shift,clock,vehicles,stages,validateScenario,defaultCosts,defaultPriorities,LEVELS,LEVEL_NAMES,RESTART};
+  // Counterfactual replay: the consequence of one incident is the difference between the full shift
+  // and the same shift without that incident, at the same cutoff, with every other incident kept.
+  const INCIDENTS=new Set(['closure','wind','weather','crane','ship','surge','urgent','arrival']);
+  function incidentList(recording){
+    const items=[];
+    recording.scenario.script.forEach((e,index)=>{if(e[0]<=recording.cutoff&&INCIDENTS.has(e[1]))items.push({source:'script',index,t:e[0],kind:e[1],value:e[2]});});
+    recording.actions.forEach((a,index)=>{if(a.type==='external'&&INCIDENTS.has(a.kind))items.push({source:'manual',index,t:a.t,kind:a.kind,value:a.value});});
+    return items.sort((a,b)=>a.t-b.t);
+  }
+  function withoutIncident(recording,item){
+    const scenario=structuredClone(recording.scenario),actions=structuredClone(recording.actions);
+    if(item.source==='script')scenario.script.splice(item.index,1);else actions.splice(item.index,1);
+    return {scenario,actions};
+  }
+  function impactRow(full,without){
+    const pick=r=>({done:r.done,wait:r.wait,late:r.late,priorityLate:r.priorityLate,lostHours:r.lostHours,cost:r.cost});
+    const a=pick(full),b=pick(without);
+    return Object.fromEntries(Object.keys(a).map(k=>[k,a[k]-b[k]]));
+  }
+  function incidentImpact(map,recording){
+    const run=({scenario,actions})=>{const s=new Shift(map,{mode:recording.mode,scenario,actions});s.step(recording.cutoff);return s.report();};
+    const full=run(recording);
+    return incidentList(recording).map(item=>({...item,delta:impactRow(full,run(withoutIncident(recording,item)))}));
+  }
+  const api={Shift,incidentList,withoutIncident,impactRow,incidentImpact,clock,vehicles,stages,validateScenario,defaultCosts,defaultPriorities,LEVELS,LEVEL_NAMES,RESTART};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   else root.PortSim=api;
 })(globalThis);

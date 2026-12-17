@@ -6,10 +6,10 @@
 <title>Tarragona Port Lab | Centre de control</title>
 <meta name="description" content="Simulador de trànsit i operacions del Port de Tarragona.">
 <link rel="stylesheet" href="sim.css?v=t11">
-<script defer src="sim-i18n.js?v=t11"></script>
+<script defer src="sim-i18n.js?v=t12"></script>
 <script defer src="sim-map.js"></script>
-<script defer src="sim-engine.js?v=t11"></script>
-<script defer src="sim-ui.js?v=t11"></script>
+<script defer src="sim-engine.js?v=t12"></script>
+<script defer src="sim-ui.js?v=t12"></script>
 </head>
 <body>
 <header class="top">
@@ -90,6 +90,11 @@
     <div class="table-wrap"><table id="comparison" hidden><thead><tr><th scope="col">Mètrica</th><th scope="col">Arribada</th><th scope="col">Prioritat local</th><th scope="col">Coordinació</th><th scope="col">El teu torn</th></tr></thead><tbody></tbody></table></div>
     <details id="distance-detail" hidden><summary>Desglossament per vehicle</summary><div class="table-wrap"><table id="distance-table"></table></div></details>
     <details id="category-detail" hidden><summary>Resultats per categoria</summary><div class="table-wrap"><table id="category-table"></table></div></details>
+  </section>
+  <section class="panel compare"><div class="panel-head tight"><p class="kicker">Escenari contrafactual</p><h2>Impacte de les incidències</h2></div>
+    <p>Per a cada incidència, el torn es repeteix sense ella fins al mateix tall, amb la mateixa estratègia i totes les altres incidències. La diferència és l’efecte simulat d’aquella incidència.</p>
+    <button id="impact" class="primary" type="button">Calcula l’impacte</button><output id="impact-state" aria-live="polite"></output>
+    <div class="table-wrap"><table id="impact-table" hidden></table></div>
   </section>
   <details class="panel bridge" id="model-notes"><summary>Models i fonts</summary>
     <p>Les rutes utilitzen un graf dirigit i restriccions d’accés. El perfil de 10 000 vehicles distribueix els camions entre trams amb capacitat i cues exteriors.</p>

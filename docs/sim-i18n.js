@@ -243,6 +243,16 @@ Anuncia previsió~Anunciar previsión~Announce forecast~Объявить про�
 Previsió per recurs~Previsión por recurso~Forecast by resource~Прогноз по ресурсам
 Recurs~Recurso~Resource~Ресурс
 Ara~Ahora~Now~Сейчас
+Escenari contrafactual~Escenario contrafactual~Counterfactual scenario~Контрфактический сценарий
+Impacte de les incidències~Impacto de las incidencias~Incident impact~Последствия происшествий
+Per a cada incidència, el torn es repeteix sense ella fins al mateix tall, amb la mateixa estratègia i totes les altres incidències. La diferència és l’efecte simulat d’aquella incidència.~Para cada incidencia, el turno se repite sin ella hasta el mismo corte, con la misma estrategia y todas las demás incidencias. La diferencia es el efecto simulado de esa incidencia.~Each incident is removed in turn and the shift is replayed to the same cutoff with the same policy and every other incident. The difference is that incident's simulated effect.~Каждое происшествие по очереди убирается, и смена прогоняется заново до того же момента с той же стратегией и всеми остальными происшествиями. Разница показывает смоделированный эффект этого происшествия.
+Calcula l’impacte~Calcular impacto~Compute impact~Рассчитать последствия
+Incidència~Incidencia~Incident~Происшествие
+Completats~Completados~Completed~Завершено
+Espera mitjana (min)~Espera media (min)~Mean wait (min)~Среднее ожидание (мин)
+Hores de recurs perdudes~Horas de recurso perdidas~Resource hours lost~Потеряно часов ресурсов
+Pic de demanda~Pico de demanda~Demand surge~Всплеск заявок
+Sense incidències fins al tall.~Sin incidencias hasta el corte.~No incidents before the cutoff.~До этого момента происшествий не было.
 +30 min~+30 min~+30 min~+30 мин
 +1 h~+1 h~+1 h~+1 ч
 +3 h~+3 h~+3 h~+3 ч

@@ -185,3 +185,14 @@ test('an applied redirect is counted and its decision record is kept',()=>{
   assert.equal(s.report().redirects,1);
   assert.deepEqual(s.decisions.map(d=>[d.vehicle,d.from,d.to]),[[v.id,from,to]]);
 });
+
+test('incident impact isolates the crane outage and gives zero for a no-op weather update',()=>{
+  const {incidentImpact}=require('./docs/sim-engine.js');
+  const scenario={quantity:30,seconds:3600,script:[[100,'weather',{wind:16,gust:16,visibility:10000}],[600,'crane',true]]};
+  const s=new Shift(map,{mode:'baseline',scenario});s.step(3600);
+  const rows=incidentImpact(map,s.recording());
+  assert.deepEqual(rows.map(r=>r.kind),['weather','crane']);
+  const [noop,crane]=rows;
+  for(const k of ['done','wait','late','lostHours','cost'])assert.equal(noop.delta[k],0,k);
+  assert(crane.delta.lostHours>0);
+});

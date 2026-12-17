@@ -685,6 +685,42 @@ $('benchmark').onclick=async()=>{
     }
   }finally{$('benchmark').disabled=false;}
 };
+const incidentNames={closure:'Via tancada',wind:'Actualització de vent',weather:'Actualització meteorològica',ship:'Vaixell endarrerit',
+  surge:'Pic de demanda',urgent:'+ Camió urgent',arrival:'Nova ordre de transport'};
+function incidentName(item){
+  const name=item.kind==='crane'?(item.value?'Grua central fora de servei':'Grua central restablerta'):incidentNames[item.kind];
+  return `${clock(item.t)} · ${L(name)}${item.source==='manual'?' · '+L('Manual'):''}`;
+}
+let impactRun=0;
+$('impact').onclick=async()=>{
+  const id=++impactRun;
+  running=false;$('play').textContent=L('Continua');
+  const recording=sim.recording(),items=PortSim.incidentList(recording);
+  $('impact').disabled=true;
+  const run=async({scenario,actions})=>{
+    const trial=new Shift(portMap,{mode:recording.mode,scenario,actions});
+    while(trial.t<recording.cutoff){
+      if(id!==impactRun)throw new Error('superseded');
+      trial.step(Math.min(trial.stress?40:300,recording.cutoff-trial.t));
+      await new Promise(r=>setTimeout(r,0));
+    }
+    return trial.report();
+  };
+  try{
+    $('impact-state').textContent='…';
+    const full=await run(recording),rows=[];
+    for(const [i,item] of items.entries()){
+      $('impact-state').textContent=`${i+1}/${items.length}`;
+      rows.push({item,delta:PortSim.impactRow(full,await run(PortSim.withoutIncident(recording,item)))});
+    }
+    const sign=(n,d=0)=>(n>0?'+':'')+n.toFixed(d);
+    tableRows($('impact-table'),['Incidència','Completats','Espera mitjana (min)','Fora de termini','Hores de recurs perdudes','Cost simulat (€)'],
+      rows.map(({item,delta})=>[incidentName(item),sign(delta.done),sign(delta.wait/60,1),sign(delta.late),sign(delta.lostHours,1),sign(delta.cost)]));
+    $('impact-table').hidden=false;
+    $('impact-state').textContent=items.length?`${L('Tall de la comparació')} ${clock(recording.cutoff)}`:L('Sense incidències fins al tall.');
+  }catch(err){if(err.message!=='superseded')$('impact-state').textContent=err.message;}
+  finally{if(id===impactRun)$('impact').disabled=false;}
+};
 $('bridge-form').onsubmit=e=>{
   e.preventDefault();
   if(location.protocol==='file:'||location.hostname.endsWith('github.io')){
