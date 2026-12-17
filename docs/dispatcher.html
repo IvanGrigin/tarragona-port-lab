@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarragona Port Lab | Dispatcher</title>
+<link rel="stylesheet" href="sim.css?v=t17">
+<link rel="stylesheet" href="coal.css?v=coal1">
+<link rel="stylesheet" href="cabinet.css?v=t26">
+<style>
+.disp .coal-metrics{grid-template-columns:repeat(6,minmax(0,1fr))}
+.disp-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:10px;margin-bottom:10px}
+.disp section.panel{margin-bottom:10px}
+.heat td,.heat th{text-align:center;padding:4px 3px;font:600 .74rem ui-monospace,monospace;min-width:34px}
+.heat th[scope=row]{text-align:left;font-family:inherit;min-width:150px}
+.heat td button{width:100%;padding:3px 0;border-radius:3px;border:1px solid transparent;font:inherit;background:#0e1824}
+.heat td button.l1{background:#1d3a2a}.heat td button.l2{background:#4d4420}.heat td button.l3{background:#5a2c2c}.heat td button.past{opacity:.45}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.filters select{width:auto;display:inline-block;margin:0}
+.chip{display:inline-block;padding:1px 8px;border-radius:9px;font-size:.72rem;background:#354253}
+.chip.accredited{background:#24476b}.chip.in{background:#2f6b3f}.chip.out{background:#3b4652}.chip.noshow,.chip.cancelled{background:#6b2f2f}.chip.late{background:#6b5a2f}
+.disp td .act{padding:3px 7px;font-size:.75rem;margin-right:3px}
+.disp details.hist{font-size:.75rem;color:var(--muted)}.disp details.hist ol{margin:4px 0;padding-left:18px;white-space:normal}
+.log{list-style:none;margin:0;padding:0;max-height:340px;overflow:auto;font-size:.8rem}.log li{border-bottom:1px solid var(--line);padding:5px 0}
+.log .ok{color:#7fd88f}.log .no{color:var(--red)}
+.msgs{list-style:none;margin:6px 0;padding:0;max-height:220px;overflow:auto;font-size:.8rem}.msgs li{border-bottom:1px solid var(--line);padding:5px 0;white-space:pre-wrap}
+.err{color:var(--red);min-height:1.2em;font-size:.82rem}
+.disp dialog{background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:7px;max-width:min(420px,92vw)}
+.disp dialog::backdrop{background:#000a}.disp dialog .row{display:flex;gap:6px;justify-content:flex-end;margin-top:10px}
+.login{max-width:420px;margin:40px auto}.login input{margin:6px 0}
+@media(max-width:1000px){.disp-grid{grid-template-columns:1fr}.disp .coal-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<script defer src="cabinet.js?v=t26"></script>
+<script defer src="dispatcher.js?v=t26"></script>
+<script defer src="comments.js?v=t21"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Port Lab</b></span></a>
+  <nav aria-label="Navigation"><a href="challenges.html" data-l="tracks">Challenges</a><a href="forecast.html" data-l="forecastNav">Gate forecast</a><a href="gate.html" data-l="gateNav">Gate</a><a href="carrier.html" data-l="carrierNav">Carrier</a>
+  <button id="signout" type="button" hidden data-l="signOut">Sign out</button>
+  <select id="lang" aria-label="Language"><option value="en">EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav>
+</header>
+<main class="coal disp">
+  <section class="coal-banner">
+    <div><p class="kicker" data-l="kicker">Challenge 2 · Port control room</p>
+    <h1 data-l="title">Dispatcher</h1>
+    <p data-l="intro">Today's visits, terminal load against capacity, gate events, carrier registrations and punctuality in one place.</p></div>
+    <p class="badge" data-l="demoNote">Synthetic demo data. Codes for the demo are given by the team.</p>
+  </section>
+
+  <section class="panel login" id="login">
+    <h2 data-l="signInTitle">Dispatcher sign-in</h2>
+    <form id="login-form"><label for="code"><span data-l="code">Access code</span><input id="code" type="password" autocomplete="off" required></label>
+    <button class="primary" type="submit" data-l="signIn">Sign in</button></form>
+    <p class="err" id="login-err" role="alert"></p>
+  </section>
+
+  <div id="app" hidden>
+    <section class="coal-metrics" aria-label="Key figures">
+      <div><span data-l="kBooked">Booked</span><strong id="k-booked">—</strong></div>
+      <div><span data-l="kAccredited">Accredited</span><strong id="k-accredited">—</strong></div>
+      <div><span data-l="kIn">Inside</span><strong id="k-in">—</strong></div>
+      <div><span data-l="kOut">Left</span><strong id="k-out">—</strong></div>
+      <div><span data-l="kNoshow">No-shows</span><strong id="k-noshow">—</strong></div>
+      <div><span data-l="kLate">Late arrivals</span><strong id="k-late">—</strong></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head tight"><p class="kicker" data-l="loadKicker">Slots · Europe/Madrid time</p><h2 data-l="loadTitle">Terminal load by hour</h2></div>
+      <p class="fine" data-l="loadNote">Booked trucks / capacity per hour. Click a cell to change the capacity of that hour.</p>
+      <div class="table-wrap"><table class="heat" id="heat"></table></div>
+    </section>
+
+    <div class="disp-grid">
+      <section class="panel">
+        <div class="panel-head tight"><p class="kicker" data-l="visitsKicker">Today</p><h2 data-l="visitsTitle">Visits</h2></div>
+        <div class="filters">
+          <select id="f-status" aria-label="Status"></select><select id="f-terminal" aria-label="Terminal"></select>
+          <select id="f-cargo" aria-label="Cargo"></select><select id="f-carrier" aria-label="Carrier"></select>
+        </div>
+        <p class="err" id="visit-err" role="alert"></p>
+        <div class="table-wrap"><table id="visits"></table></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head tight"><p class="kicker" data-l="logKicker">Eix Transversal · refresh 15 s</p><h2 data-l="logTitle">Gate events</h2></div>
+        <ol class="log" id="log"></ol>
+        <div class="toolbar"><button id="csv" type="button" data-l="csv">Export In-Out CSV</button> <a href="forecast.html" data-l="openForecast">Open in forecast</a></div>
+        <p class="fine" data-l="csvNote">The CSV uses the forecast.html import format: timestamp, access, direction, vehicle.</p>
+      </section>
+    </div>
+
+    <div class="disp-grid">
+      <section class="panel">
+        <div class="panel-head tight"><p class="kicker" data-l="regKicker">One-time registration</p><h2 data-l="regTitle">Companies, drivers and vehicles</h2></div>
+        <p class="err" id="reg-err" role="alert"></p>
+        <h3 data-l="pendingTitle">Companies</h3>
+        <div class="table-wrap"><table id="companies"></table></div>
+        <h3 data-l="problemsTitle">Document problems</h3>
+        <ul id="problems" class="msgs"></ul>
+      </section>
+      <section class="panel">
+        <div class="panel-head tight"><p class="kicker" data-l="msgKicker">To carriers</p><h2 data-l="msgTitle">Messages</h2></div>
+        <form id="msg-form"><label for="msg-to"><span data-l="msgTo">Recipient</span><select id="msg-to"></select></label>
+          <label for="msg-text"><span data-l="msgText">Message</span><textarea id="msg-text" rows="3" maxlength="500" required style="width:100%;box-sizing:border-box"></textarea></label>
+          <button class="primary" type="submit" data-l="send">Send</button></form>
+        <p class="err" id="msg-err" role="alert"></p>
+        <ul class="msgs" id="msgs"></ul>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head tight"><p class="kicker" data-l="statsKicker">All recorded visits</p><h2 data-l="statsTitle">Punctuality by carrier</h2></div>
+      <div class="table-wrap"><table id="stats"></table></div>
+      <p class="fine" data-l="hhla">Possible incentive, not a Tarragona rule: HHLA in Hamburg counts each haulier's unused bookings and limits its peak-hour bookings the following week when no-shows are too frequent, while off-peak slots stay open.</p>
+    </section>
+
+    <section class="panel">
+      <h2 data-l="demoTitle">Demo day</h2>
+      <p class="fine" data-l="resetNote">Restore the synthetic demo day before a presentation. All bookings, gate events, messages and registrations are replaced.</p>
+      <button id="reset" type="button" data-l="reset">Reset demo data</button>
+    </section>
+  </div>
+
+  <dialog id="dlg"><form method="dialog" id="dlg-form"><h3 id="dlg-title"></h3><div id="dlg-body"></div><p class="err" id="dlg-err" role="alert"></p>
+    <div class="row"><button value="cancel" type="submit" data-l="close">Close</button><button class="primary" value="ok" type="submit" id="dlg-ok" data-l="confirm">Confirm</button></div></form></dialog>
+</main>
+</body>
+</html>
