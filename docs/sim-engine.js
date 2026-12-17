@@ -218,12 +218,18 @@
         else this.closed.set(id,this.t+(typeof value==='object'?value.duration:900));
         this.cache.clear();this.trees.clear();
         this.event('road',this.closed.has(id)?'Via tancada':'Via oberta',`${this.map.ways[id][1]} · OSM ${this.map.ways[id][0]}`);
-        if(this.mode==='joint') this.batchReplan('Canvi de xarxa');
+        if(this.mode==='joint'&&this.closed.has(id)){
+          for(const v of this.vehicles){
+            if(v.phase!=='driving'||this.pending.has(v.id+':reroute'))continue;
+            if(v.route.slice(v.routeCursor||0).some(edge=>this.map.edges[edge][2]===id)){
+              this.send(v.id,{action:'reroute',note:'Canvi de xarxa'},{source:'Coordinació'});
+            }
+          }
+        }
       }
       if(kind==='wind'){
         this.wind=Number(value);
         this.event('weather','Actualització de vent',`${value} km/h · entrada d’escenari`);
-        if(this.mode==='joint') this.batchReplan('Restriccions de vent');
       }
       if(kind==='crane'){
         this.craneOff=Boolean(value);
@@ -366,7 +372,9 @@
           const e=edges[i],use=this.edgeUsers.get(i)?.size||0;
           cost[i]=!this.canUse(e,v)||(this.closed.get(e[2])||0)>this.t?Infinity:
             e[3]/(Math.min(e[4],this.mode==='baseline'?45:55)/3.6)*
-            (this.mode==='joint'?1+.7*(use/this.capacity(e))**2:1);
+            (this.mode==='joint'?1+.7*(use/this.capacity(e))**2:1)+
+            (this.mode==='joint'&&this.scenario.costs.waiting>0?
+              Math.min(.25,3.6*this.scenario.costs.distance/this.scenario.costs.waiting)*e[3]:0);
         }
         const q=new Heap();
         for(const i of this.incoming[goal]){

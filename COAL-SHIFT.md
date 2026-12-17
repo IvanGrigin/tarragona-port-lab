@@ -42,3 +42,15 @@ node --test test_sim_engine.cjs test_coal_engine.cjs
 ```
 
 Open `docs/challenges.html` to choose a challenge. Coal operation incidents and results are exportable as JSON. The shared crew console requires the Go deployment and a dispatcher key. The employee receives a task-scoped private capability link valid until idle expiration or process restart. The server stores up to 128 tasks in memory. Acknowledgements update the assignment shared between devices, not simulated vehicle position or crane capacity.
+
+## Road experiment at a separate dispatch cutoff
+
+Default 111-vehicle dispatch scenario, fixed 10:00 cutoff, no manual orders. Overtime clearance suppresses further arrivals. Costs are hypothetical.
+
+| Policy | Completed by 10:00 | Mean wait | Total distance | Cost at cutoff | Backlog cleared |
+|---|---:|---:|---:|---:|---|
+| FIFO | 62 | 28.85 min | 621.9 km | €5,838 | 11:43:55 |
+| Local priority | 62 | 29.19 min | 618.5 km | €5,891 | 11:43:55 |
+| Coordination | 62 | 18.23 min | 970.4 km | €5,331 | 10:56:36 |
+
+The coordinated policy benefits under these rates but incurs about 348.5 extra km against FIFO. One high-priority job is overdue by the cutoff in each policy. The per-vehicle comparison describes complete simulated trajectories at the same clock time. It does not isolate a causal route effect from queueing or progress through different stages. Road-closure recalculation now targets paths using the closed way, and fixed-snapshot routing includes a distance penalty.

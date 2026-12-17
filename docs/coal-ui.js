@@ -193,7 +193,7 @@ q('scenario').onsubmit=e=>{
 q('forecast').onclick=()=>{lastPreview=plans=C.forecast(s);render();};
 for(const b of document.querySelectorAll('[data-event]'))b.onclick=()=>{
   const kind=b.dataset.event, value=kind==='weather'?{wind:32,gust:44,humidity:43,rain:0,direction:105}:kind==='ship'?30:kind==='absence'?1:0;
-  C.intervention(s,{kind,value,until:s.t+90});C.advance(s,5);plans=comparison=null;lastPreview=C.forecast(s);q('report').hidden=true;render();
+  C.intervention(s,{kind,value,until:Math.min(C.END,s.t+90)});C.advance(s,5);plans=comparison=null;lastPreview=C.forecast(s);q('report').hidden=true;render();
 };
 q('compare').onclick=()=>{
   comparison=options.map(mode=>{const trial=C.create(s.c,mode);C.advance(trial,C.END);return C.result(trial);});render();
