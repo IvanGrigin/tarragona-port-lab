@@ -243,6 +243,15 @@ Anuncia previsió~Anunciar previsión~Announce forecast~Объявить про�
 Previsió per recurs~Previsión por recurso~Forecast by resource~Прогноз по ресурсам
 Recurs~Recurso~Resource~Ресурс
 Ara~Ahora~Now~Сейчас
+Risc màxim de retard~Riesgo máximo de retraso~Maximum late risk~Допустимый риск опоздания
+Recomanat dins del risc~Recomendado dentro del riesgo~Recommended within risk~Рекомендован в пределах риска
+El menys arriscat~El menos arriesgado~Lowest risk~Наименьший риск
+Mitjana~Media~Mean~Среднее
+Risc de retard~Riesgo de retraso~Late risk~Риск опоздания
+Gasoil estimat (L)~Gasóleo estimado (L)~Estimated diesel (L)~Оценка дизеля (л)
+CO₂ estimat (kg)~CO₂ estimado (kg)~Estimated CO₂ (kg)~Оценка CO₂ (кг)
+Hores al ralentí~Horas al ralentí~Idling hours~Часы на холостом ходу
+Risc: 400 mostres amb soroll log-normal (trajecte 15 %, espera 35 %, servei 20 %). Gasoil: 0,32 L/km + 0,012 L/km per tona sobre 20 t, 2,5 L/h al ralentí; CO₂ 2,68 kg/L. Supòsits de demostració.~Riesgo: 400 muestras con ruido log-normal (trayecto 15 %, espera 35 %, servicio 20 %). Gasóleo: 0,32 L/km + 0,012 L/km por tonelada sobre 20 t, 2,5 L/h al ralentí; CO₂ 2,68 kg/L. Supuestos de demostración.~Risk: 400 samples with log-normal noise (travel 15 %, waiting 35 %, service 20 %). Diesel: 0.32 L/km + 0.012 L/km per tonne above 20 t, 2.5 L/h idling; CO₂ 2.68 kg/L. Demonstration assumptions.~Риск: 400 сэмплов с логнормальным шумом (дорога 15 %, ожидание 35 %, обслуживание 20 %). Дизель: 0,32 л/км + 0,012 л/км на тонну сверх 20 т, 2,5 л/ч на холостом ходу; CO₂ 2,68 кг/л. Допущения для демонстрации.
 Escenari contrafactual~Escenario contrafactual~Counterfactual scenario~Контрфактический сценарий
 Impacte de les incidències~Impacto de las incidencias~Incident impact~Последствия происшествий
 Per a cada incidència, el torn es repeteix sense ella fins al mateix tall, amb la mateixa estratègia i totes les altres incidències. La diferència és l’efecte simulat d’aquella incidència.~Para cada incidencia, el turno se repite sin ella hasta el mismo corte, con la misma estrategia y todas las demás incidencias. La diferencia es el efecto simulado de esa incidencia.~Each incident is removed in turn and the shift is replayed to the same cutoff with the same policy and every other incident. The difference is that incident's simulated effect.~Каждое происшествие по очереди убирается, и смена прогоняется заново до того же момента с той же стратегией и всеми остальными происшествиями. Разница показывает смоделированный эффект этого происшествия.

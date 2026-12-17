@@ -196,3 +196,21 @@ test('incident impact isolates the crane outage and gives zero for a no-op weath
   for(const k of ['done','wait','late','lostHours','cost'])assert.equal(noop.delta[k],0,k);
   assert(crane.delta.lostHours>0);
 });
+
+test('arrival risk is reproducible, zero for a distant deadline, and fuel grows with distance',()=>{
+  const {fuelLitres}=require('./docs/sim-engine.js');
+  const s=new Shift(map,{quantity:1,script:false});
+  s.step(60);
+  const v=s.vehicles[0];
+  const first=s.terminalOptions(v).filter(o=>!o.reason);
+  assert(first.length>0);
+  const again=s.terminalOptions(v).filter(o=>!o.reason);
+  assert.deepEqual(first.map(o=>o.risk),again.map(o=>o.risk));
+  for(const o of first){assert(o.risk.p95>=o.risk.mean*0.9);assert(Math.abs(o.travel+o.wait+o.service-(o.finish-s.t))<1e-6);}
+  v.due=1e9;
+  assert(s.terminalOptions(v).filter(o=>!o.reason).every(o=>o.risk.late===0));
+  v.due=s.t+1;
+  assert(s.terminalOptions(v).filter(o=>!o.reason).every(o=>o.risk.late===1));
+  assert(fuelLitres(v,10000,0)>fuelLitres(v,1000,0));
+  assert(s.report().fuel>0&&s.report().co2>s.report().fuel);
+});

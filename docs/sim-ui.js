@@ -572,19 +572,28 @@ $('export').onclick=()=>{
 let benchmarkRuns=null, comparisonCutoff=0, alternativesStamp='';
 function translateReason(reason){return L(reason);}
 $('vehicle-options').ontoggle=()=>{alternativesStamp='';renderAlternatives();};
+$('risk-limit').onchange=()=>{alternativesStamp='';renderAlternatives();};
 function renderAlternatives(){
   if(!$('vehicle-options').open)return;
-  const stamp=`${selected}:${Math.floor(sim.t/15)}:${PortLanguage.current()}`;
+  const stamp=`${selected}:${Math.floor(sim.t/15)}:${PortLanguage.current()}:${$('risk-limit').value}`;
   if(stamp===alternativesStamp)return;
   alternativesStamp=stamp;
   const v=sim.fleet.get(selected);
   const items=sim.terminalOptions(v);
+  const feasible=items.filter(o=>!o.reason),limit=Number($('risk-limit').value);
+  const within=feasible.filter(o=>o.risk.late<=limit);
+  const pick=(within.length?within.sort((a,b)=>a.cost-b.cost):feasible.sort((a,b)=>a.risk.late-b.risk.late||a.cost-b.cost))[0];
   $('alternatives').replaceChildren(...items.map(option=>{
     const row=document.createElement('div'),heading=document.createElement('strong'),note=document.createElement('div');
     row.className='terminal-option';
-    heading.textContent=L(sim.pin.get(option.id)[1]);
+    heading.textContent=L(sim.pin.get(option.id)[1])+(option===pick?` · ★ ${L(within.length?'Recomanat dins del risc':'El menys arriscat')}`:'');
     note.textContent=option.reason?translateReason(option.reason):`${L('Arribada')} ${clock(option.arrival)} · ${L('Final')} ${clock(option.finish)} · ${(option.metres/1000).toFixed(1)} km · €${option.cost.toFixed(1)}`;
     row.append(heading,note);
+    if(!option.reason){
+      const risk=document.createElement('div');risk.className='option-risk';
+      risk.textContent=`${L('Mitjana')} ${clock(option.risk.mean)} · P95 ${clock(option.risk.p95)} · ${L('Risc de retard')} ${Math.round(option.risk.late*100)} % · ${option.fuel.toFixed(1)} L · ${(option.fuel*PortSim.FUEL.co2PerLitre).toFixed(1)} kg CO₂`;
+      row.append(risk);
+    }
     if(!option.reason&&option.id!==v.terminal){
       const button=document.createElement('button');button.type='button';button.textContent=L('Canvia el destí');
       button.onclick=()=>{
@@ -622,7 +631,7 @@ function renderComparison(){
     ['Prioritaris fora de termini',x=>x.priorityLate],['Retard acumulat (min)',x=>displayMins(x.lateSeconds)],
     ['Espera mitjana (min, incl. oberts)',x=>displayMins(x.wait)],['P50 / P95 / màx. espera (min)',x=>[x.median,x.p95,x.maxWait].map(displayMins).join(' / ')],
     ['Cua màxima',x=>x.maxQueue],['Reassignacions',x=>x.redirects],['Distància total (km)',x=>x.km.toFixed(1)],
-    ['Cost simulat (€)',x=>x.cost.toFixed(0)],['Final de drenatge',x=>x.drainOpen?('> '+clock(x.drainAt)+' · '+x.drainOpen):clock(x.drainAt)]
+    ['Cost simulat (€)',x=>x.cost.toFixed(0)],['Gasoil estimat (L)',x=>x.fuel.toFixed(0)],['CO₂ estimat (kg)',x=>x.co2.toFixed(0)],['Hores al ralentí',x=>x.idleHours.toFixed(1)],['Final de drenatge',x=>x.drainOpen?('> '+clock(x.drainAt)+' · '+x.drainOpen):clock(x.drainAt)]
   ];
   tableRows($('comparison'),['Mètrica','Arribada','Prioritat local','Coordinació','El teu torn'],rows.map(([name,render])=>[L(name),...cols.map(render)]));
   const baseline=new Map(cols[0].items.map(v=>[v.id,v]));

@@ -70,6 +70,10 @@
   ];
   const defaultPriorities=Object.fromEntries(Object.entries(vehicles).map(([kind,v])=>[kind,v.priority]));
   const defaultCosts={distance:1.10,waiting:36,delay:64,change:18};
+  // Fuel and emissions estimate. Coefficients are assumptions for a 40 t articulated truck.
+  const FUEL={perKm:.32,perKmTonne:.012,idlePerHour:2.5,co2PerLitre:2.68};
+  const RISK={travel:.15,wait:.35,service:.20};
+  const fuelLitres=(v,metres,waitSeconds)=>metres/1000*(FUEL.perKm+FUEL.perKmTonne*Math.max(0,v.spec.mass-20))+waitSeconds/3600*FUEL.idlePerHour;
   // A vehicle is a priority vehicle when its current priority is at least 80, whatever its cargo class.
   const PRIORITY=80;
   const priorityLate=(v,t)=>v.phase!=='cancelled'&&v.priority>=PRIORITY&&(v.finished??t)>v.due;
@@ -751,20 +755,21 @@
     }
     terminalOptions(v,loads){
       if(!v||v.manualHold||['out'].includes(v.stage)||['done','cancelled','staged','servicing'].includes(v.phase))return [];
-      let probe={...v},prefix=0,prefixM=0;
+      let probe={...v},prefix=0,prefixM=0,preTravel=0,preWait=0,preService=0;
       if(v.edge!==null){
         const e=this.map.edges[v.edge];
-        prefixM=e[3]-v.progress;prefix=prefixM/(Math.min(e[4],55)/3.6);
+        prefixM=e[3]-v.progress;prefix=preTravel=prefixM/(Math.min(e[4],55)/3.6);
         probe={...probe,node:e[1],entryWay:e[2],previousNode:e[0],edge:null};
       }
       if(v.stage==='gate'||v.stage==='weigh'){
         const route=this.travel(probe,this.map.gates.entry);
         if(!route)return [];
-        prefix+=route.seconds;prefixM+=route.metres;
+        prefix+=route.seconds;prefixM+=route.metres;preTravel+=route.seconds;
         for(const stage of v.stage==='gate'?['gate','weigh']:['weigh']){
           const r=this.byResource.get(stage);
           const work=this.load(r)-(r.queue.items.has(v.id)?this.duration(v,r):0);
-          prefix+=this.waitEstimate(r,work,prefix)+this.duration(v,r);
+          const wait=this.waitEstimate(r,work,prefix);
+          prefix+=wait+this.duration(v,r);preWait+=wait;preService+=this.duration(v,r);
         }
         probe={...probe,node:this.map.gates.entry,permit:true,entryWay:route.last?.[2]??probe.entryWay,previousNode:route.last?.[0]??probe.previousNode};
       }
@@ -786,8 +791,19 @@
         const delay=Math.max(0,finish-v.due);
         const cost=costs.distance*metres/1000+costs.waiting*(waiting+exitWait)/3600+
           costs.delay*(1+v.priority/100)*delay/3600+(id!==v.terminal?costs.change:0);
-        return {id,arrival:this.t+toYard,finish,waiting,metres,delay,cost};
+        const travel=preTravel+haul.seconds+out.seconds,wait=preWait+waiting+exitWait,service=preService+this.duration(v,r)+this.duration(v,gate);
+        return {id,arrival:this.t+toYard,finish,waiting,metres,delay,cost,travel,wait,service,
+          fuel:fuelLitres(v,metres,wait),risk:this.optionRisk(v,{id,travel,wait,service})};
       });
+    }
+    // Monte Carlo arrival risk. Mean-one log-normal noise per component; the noise levels are assumptions.
+    optionRisk(v,{id,travel,wait,service},samples=400){
+      let seed=2166136261;
+      for(const ch of `${v.id}:${id}:${Math.floor(this.t/60)}`)seed=Math.imul(seed^ch.charCodeAt(0),16777619)>>>0;
+      const uniform=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)+1)/4294967297;
+      const factor=sigma=>Math.exp(sigma*Math.sqrt(-2*Math.log(uniform()))*Math.cos(2*Math.PI*uniform())-sigma*sigma/2);
+      const finish=Array.from({length:samples},()=>this.t+travel*factor(RISK.travel)+wait*factor(RISK.wait)+service*factor(RISK.service)).sort((a,b)=>a-b);
+      return {mean:finish.reduce((a,b)=>a+b,0)/samples,p95:finish[Math.ceil(.95*samples)-1],late:finish.filter(x=>x>v.due).length/samples};
     }
     rebalance(){
       const pool=this.resources.filter(r=>this.pin.has(r.id));
@@ -817,7 +833,8 @@
       const waits=items.map(v=>v.wait).sort((a,b)=>a-b);
       const percentile=p=>waits[Math.max(0,Math.ceil(p*waits.length)-1)]??0;
       const byKind={};
-      let late=0,lateSeconds=0,onTime=0,cancelled=0,redirects=0,priorityLateCount=0,cost=0;
+      let late=0,lateSeconds=0,onTime=0,cancelled=0,redirects=0,priorityLateCount=0,cost=0,fuel=0;
+      for(const v of this.vehicles)if(v.at<=this.t)fuel+=fuelLitres(v,v.dist,v.wait);
       for(const v of items){
         const k=byKind[v.kind]??={total:0,done:0,late:0,open:0,cancelled:0};
         k.total++;redirects+=v.redirects;
@@ -830,7 +847,7 @@
           this.scenario.costs.delay*(1+v.priority/100)*(v.late??0)/3600+this.scenario.costs.change*v.redirects;
       }
       return {...this.summary(),items,byKind,median:percentile(.5),p95:percentile(.95),maxWait:percentile(1),
-        late,lateSeconds,onTime,cancelled,redirects,priorityLate:priorityLateCount,cost,decisions:structuredClone(this.decisions)};
+        late,lateSeconds,onTime,cancelled,redirects,priorityLate:priorityLateCount,cost,fuel,co2:fuel*FUEL.co2PerLitre,idleHours:items.reduce((a,v)=>a+v.wait,0)/3600,decisions:structuredClone(this.decisions)};
     }
     position(v){
       if(v.edge===null){
@@ -880,7 +897,7 @@
     const full=run(recording);
     return incidentList(recording).map(item=>({...item,delta:impactRow(full,run(withoutIncident(recording,item)))}));
   }
-  const api={Shift,incidentList,withoutIncident,impactRow,incidentImpact,clock,vehicles,stages,validateScenario,defaultCosts,defaultPriorities,LEVELS,LEVEL_NAMES,RESTART};
+  const api={Shift,FUEL,RISK,fuelLitres,incidentList,withoutIncident,impactRow,incidentImpact,clock,vehicles,stages,validateScenario,defaultCosts,defaultPriorities,LEVELS,LEVEL_NAMES,RESTART};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   else root.PortSim=api;
 })(globalThis);

@@ -6,10 +6,10 @@
 <title>Tarragona Port Lab | Centre de control</title>
 <meta name="description" content="Simulador de trànsit i operacions del Port de Tarragona.">
 <link rel="stylesheet" href="sim.css?v=t11">
-<script defer src="sim-i18n.js?v=t12"></script>
+<script defer src="sim-i18n.js?v=t13"></script>
 <script defer src="sim-map.js"></script>
-<script defer src="sim-engine.js?v=t12"></script>
-<script defer src="sim-ui.js?v=t12"></script>
+<script defer src="sim-engine.js?v=t13"></script>
+<script defer src="sim-ui.js?v=t13"></script>
 </head>
 <body>
 <header class="top">
@@ -40,7 +40,7 @@
       <label for="fleet-search">Cerca per identificador</label><input id="fleet-search" placeholder="TG-10000" autocomplete="off"><label for="fleet">Selecciona un vehicle</label><select id="fleet"></select>
       <p class="fine selection-note">El vehicle seleccionat mostra la ruta, la càrrega i la conversa amb el conductor.</p>
       <div id="manifest" class="manifest"></div>
-      <details class="vehicle-options" id="vehicle-options"><summary>Alternatives de terminal</summary><div id="alternatives"></div></details>
+      <details class="vehicle-options" id="vehicle-options"><summary>Alternatives de terminal</summary><label for="risk-limit">Risc màxim de retard<select id="risk-limit"><option value="0.05">5 %</option><option value="0.1" selected>10 %</option><option value="0.25">25 %</option><option value="0.5">50 %</option></select></label><div id="alternatives"></div><p class="fine">Risc: 400 mostres amb soroll log-normal (trajecte 15 %, espera 35 %, servei 20 %). Gasoil: 0,32 L/km + 0,012 L/km per tona sobre 20 t, 2,5 L/h al ralentí; CO₂ 2,68 kg/L. Supòsits de demostració.</p></details>
       <form id="radio">
         <div class="row"><label for="action">Ordre<select id="action"><option value="priority">Canvia la prioritat</option><option value="redirect">Canvia el destí</option><option value="reroute">Recalcula la ruta</option><option value="hold">Atura a la cruïlla següent</option><option value="resume">Continua</option><option value="message">Instrucció de ràdio</option><option value="cancel">Cancel·la el transport</option></select></label><label for="latency">Latència (s)<input id="latency" type="number" min="1" max="120" value="12" required></label></div>
         <label id="priority-wrap" for="priority">Prioritat 0–100<input id="priority" type="number" min="0" max="100" value="80" required></label>
