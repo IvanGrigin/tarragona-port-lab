@@ -72,3 +72,22 @@ func TestBotOnlySendsAlerts(t *testing.T) {
 		t.Fatal("no alert received")
 	}
 }
+
+func TestWeatherAlertSelection(t *testing.T) {
+	cases := []struct {
+		event Event
+		want  bool
+	}{
+		{Event{Type: "weather", Title: "Actualització meteorològica", Detail: "23/31 km/h · 8.0 km"}, true},
+		{Event{Type: "weather", Title: "Actualització meteorològica", Detail: "12/30 km/h · 9.0 km"}, true},
+		{Event{Type: "weather", Title: "Actualització meteorològica", Detail: "16/16 km/h · 10.0 km"}, false},
+		{Event{Type: "weather", Title: "Previsió anunciada", Detail: "08:40:00–09:15:00 · 31 km/h"}, true},
+		{Event{Type: "weather", Title: "Nivell d’alerta", Detail: "Central quay yard · vermell"}, false},
+		{Event{Type: "weather", Title: "Actualització de vent", Detail: "24 km/h · entrada d’escenari"}, true},
+	}
+	for _, c := range cases {
+		if got := isAlert(c.event); got != c.want {
+			t.Errorf("%s %q: got %v", c.event.Title, c.event.Detail, got)
+		}
+	}
+}

@@ -120,6 +120,12 @@ func isAlert(event Event) bool {
 		var wind float64
 		_, err := fmt.Sscanf(event.Detail, "%f", &wind)
 		return event.Type == "weather" && err == nil && wind >= 20
+	case "Actualització meteorològica":
+		var wind, gust float64
+		_, err := fmt.Sscanf(event.Detail, "%f/%f", &wind, &gust)
+		return event.Type == "weather" && err == nil && (wind >= 20 || gust >= 28)
+	case "Previsió anunciada":
+		return event.Type == "weather"
 	default:
 		return false
 	}
