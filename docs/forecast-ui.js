@@ -53,9 +53,9 @@ const text={
   btRead:['On {n} test slots (mean access time {m} min) the profile beats the 3-hour-ahead and same-slot-yesterday baselines but not the 20-minute-ahead last value. Use the profile for planning hours ahead and the live reading for the next minutes. The target is access time at another port, not truck counts in Tarragona.',
     'En {n} franjas de prueba (tiempo medio de acceso {m} min) el perfil mejora las referencias a 3 horas y de la misma franja de ayer, pero no el último valor a 20 minutos. El perfil sirve para planificar con horas de antelación y la lectura en vivo para los minutos siguientes. La variable es el tiempo de acceso en otro puerto, no camiones en Tarragona.',
     'На {n} тестовых интервалах (среднее время въезда {m} мин) профиль точнее прогноза «последнее значение за 3 часа» и «тот же интервал вчера», но уступает последнему значению за 20 минут. Профиль подходит для планирования на часы вперёд, текущее измерение для ближайших минут. Цель здесь время въезда в другом порту, а не число грузовиков в Таррагоне.'],
-  m1:['Forecast per hour = unbooked baseline + booked arrivals. The baseline is the mean of past hourly truck entries for the same weekday and hour. The band uses the larger of the observed spread and a Poisson spread, plus the variance of booked arrivals, with a normal approximation.',
-    'Previsión por hora = base sin cita + llegadas con cita. La base es la media de las entradas horarias pasadas del mismo día de la semana y hora. La banda usa la mayor dispersión entre la observada y la de Poisson, más la varianza de las llegadas con cita, con aproximación normal.',
-    'Прогноз на час = поток без записи + приезды по записи. Поток без записи равен среднему прошлых почасовых въездов в тот же день недели и час. Интервал строится по большему из наблюдаемого и пуассоновского разброса плюс дисперсия приездов по записи, в нормальном приближении.'],
+  m1:['Forecast per hour = trucks without a booking + booked arrivals. Past hourly entries count all trucks, and about half of them come with a SEA booking (Port de Tarragona, October 2024), so only half of the historical mean for the same weekday and hour is added to the bookings: no truck is counted twice. The band uses the larger of the observed spread and a Poisson spread, plus the variance of booked arrivals, with a normal approximation.',
+    'Previsión por hora = camiones sin cita + llegadas con cita. Las entradas horarias pasadas cuentan todos los camiones y cerca de la mitad llega con cita SEA (Port de Tarragona, octubre de 2024); por eso solo se suma a las citas la mitad de la media histórica del mismo día y hora: ningún camión se cuenta dos veces. La banda usa la mayor dispersión entre la observada y la de Poisson, más la varianza de las llegadas con cita, con aproximación normal.',
+    'Прогноз на час = грузовики без записи + приезды по записи. Прошлые почасовые въезды включают все грузовики, и примерно половина из них приезжает по записи SEA (Port de Tarragona, октябрь 2024). Поэтому к записям добавляется только половина исторического среднего за тот же день недели и час: ни один грузовик не учитывается дважды. Интервал строится по большему из наблюдаемого и пуассоновского разброса плюс дисперсия приездов по записи, в нормальном приближении.'],
   m2:['Staggering visits overloaded hours in time order and moves flexible bookings to the nearest hour, up to ±2 h, where expected demand stays within capacity. It is a greedy heuristic, not a proven minimum of moved minutes.',
     'El escalonado recorre las horas sobrecargadas en orden y mueve citas flexibles a la hora más cercana, hasta ±2 h, donde la demanda esperada no supera la capacidad. Es una heurística voraz, no un mínimo demostrado de minutos desplazados.',
     'Перенос проходит перегруженные часы по порядку и сдвигает гибкие записи на ближайший час в пределах ±2 ч, где ожидаемый спрос не превышает мощность. Это жадная эвристика, минимум сдвинутых минут не доказан.'],
@@ -73,7 +73,7 @@ const num=(n,d=0)=>Number(n).toLocaleString(lang,{maximumFractionDigits:d,minimu
 const hhmm=m=>F.fmt(m).slice(11);
 
 let records=null,prof=F.profile(F.demoSeries()),start=F.parseTime(q('start').value);
-let bookings=F.demoBookings(start),proposal=null;
+let bookings=F.demoBookings(start,F.usualBooked(prof,start)),proposal=null;
 
 function setProfile(){
   const access=q('access').value;
@@ -194,6 +194,6 @@ q('add').onsubmit=e=>{
 };
 q('suggest').onclick=()=>{proposal=F.stagger(prof,start,bookings,cap());q('apply').disabled=!proposal.moves.length;showMoves();render();};
 q('apply').onclick=()=>{if(!proposal)return;bookings=proposal.plan.map(({moved,...b})=>b);proposal=null;q('apply').disabled=true;q('moves').replaceChildren();render();q('moves-state').textContent=L('applied');};
-q('reset').onclick=()=>{bookings=F.demoBookings(start);changed();};
+q('reset').onclick=()=>{bookings=F.demoBookings(start,F.usualBooked(prof,start));changed();};
 new ResizeObserver(()=>render()).observe(q('chart'));
 applyLanguage();

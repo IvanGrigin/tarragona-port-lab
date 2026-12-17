@@ -4,13 +4,14 @@
 (function(root){
   // Public monthly truck entries and movements, Port de Tarragona statistics, all accesses.
   // Source per month: https://www.porttarragona.cat/files/docs/Serveis_Negoci/Negoci/Trafics_Estadistiques/Estadistiques/<year>/<month>.pdf
-  // July 2025 entries are not published separately; the demo uses half of the movements for that month.
+  // July 2025 entries are not published separately: 393 150 (organisers' 2025 total, Accés al recinte portuari Resum.xlsx)
+  // minus the other eleven months gives 30 974, so the 2025 series matches the organisers' total.
   const MONTHLY=[
     ['2024-01',42197,88481],['2024-02',36583,77418],['2024-03',36474,77142],['2024-04',35104,74511],
     ['2024-05',38208,80527],['2024-06',33019,69465],['2024-07',36109,76308],['2024-08',29791,62387],
     ['2024-09',34361,71881],['2024-10',39065,81017],['2024-11',33666,70342],['2024-12',30912,63884],
     ['2025-01',36619,76045],['2025-02',33697,70291],['2025-03',33518,70040],['2025-04',31413,65475],
-    ['2025-05',31241,65599],['2025-06',29794,62461],['2025-07',null,64813],['2025-08',25868,53650],
+    ['2025-05',31241,65599],['2025-06',29794,62461],['2025-07',30974,64813],['2025-08',25868,53650],
     ['2025-09',32405,68130],['2025-10',40776,85917],['2025-11',35288,74316],['2025-12',31557,66400],
     ['2026-01',29111,62162],['2026-02',31252,66736],['2026-03',30270,65029],['2026-04',29814,64281],
     ['2026-05',28753,61705],['2026-06',30134,64660],['2026-07',31128,66867],['2026-08',27025,57406],
@@ -28,6 +29,9 @@
   const ACCESSES=['Eix Transversal','Reus','Llevant'];
   const IDLE_L_PER_H=2.5, CO2_PER_L=2.68;
   const Z90=1.2816;
+  // Share of historical trucks that arrive with a SEA booking (Port de Tarragona, 29.10.2024, p. 16: "Usen SEA el 50% dels camions").
+  // The profile counts all trucks, so only (1 - share) of it is added to the bookings: no truck is counted twice.
+  const BOOKED_SHARE=0.5;
 
   const DAY=1440;
   const weekday=m=>(Math.floor(m/DAY)+3)%7; // 1970-01-01 was a Thursday -> Monday=0
@@ -131,12 +135,12 @@
     }
     return {mean,vari};
   }
-  // Forecast per hour = unbooked baseline from the profile + booked arrivals, with a normal P10-P90 band.
-  function forecast(prof,start,bookings=[],hours=24){
+  // Forecast per hour = trucks without a booking ((1 - share) of the profile) + booked arrivals, with a normal P10-P90 band.
+  function forecast(prof,start,bookings=[],hours=24,share=BOOKED_SHARE){
     const booked=bookedLoad(bookings,start,hours),rows=[];
     for(let k=0;k<hours;k++){
       const m=start+k*60,w=weekday(m),h=hourOf(m);
-      const base=prof.mean[w][h],sdBase=Math.max(prof.sd[w][h],Math.sqrt(base));
+      const base=(1-share)*prof.mean[w][h],sdBase=Math.max((1-share)*prof.sd[w][h],Math.sqrt(base));
       const mean=base+booked.mean[k],sd=Math.sqrt(sdBase**2+booked.vari[k]);
       rows.push({t:m,baseline:base,booked:booked.mean[k],mean,p10:Math.max(0,mean-Z90*sd),p90:mean+Z90*sd});
     }
@@ -160,8 +164,9 @@
   function stagger(prof,start,bookings,cap,{hours=24,maxShift=120}={}){
     const plan=bookings.map(b=>({...b}));
     const moves=[];
-    const demand=()=>forecast(prof,start,plan,hours).map(r=>r.mean);
-    let d=demand();
+    // Incremental demand: moving one booking only changes its own expected arrivals.
+    const share=b=>bookedLoad([b],start,hours).mean;
+    let d=forecast(prof,start,plan,hours).map(r=>r.mean);
     for(let k=0;k<hours;k++){
       if(d[k]<=cap+1e-9)continue;
       const candidates=plan.filter(b=>b.flexible&&b.status!=='cancelled'&&!b.moved&&Math.floor((b.slot+(b.delay||0)-start)/60)===k);
@@ -171,8 +176,8 @@
         for(const step of [60,-60,120,-120].filter(s=>Math.abs(s)<=maxShift)){
           const target=k+step/60;
           if(target<0||target>=hours)continue;
-          const before=b.slot;b.slot+=step;
-          const after=demand();
+          const before=b.slot,old=share(b);b.slot+=step;
+          const now=share(b),after=d.map((x,i)=>x-old[i]+now[i]);
           // Accept only if no hour other than the overloaded one becomes over capacity, and the overloaded hour improves.
           const ok=after.every((x,i)=>i===k||x<=cap+1e-9||x<=d[i]+1e-9)&&after[k]<d[k];
           if(ok){b.moved=true;moves.push({id:b.id,from:before,to:b.slot,minutes:Math.abs(step)});d=after;done=true;break;}
@@ -183,12 +188,20 @@
     }
     return {plan,moves,movedMinutes:moves.reduce((a,m)=>a+m.minutes,0)};
   }
-  // Deterministic demo appointments concentrated in the morning peak.
-  function demoBookings(start,count=48,seed=17){
+  // Bookings a usual day carries: the booked share of the profile over the horizon.
+  function usualBooked(prof,start,hours=24,share=BOOKED_SHARE){
+    let n=0;for(let k=0;k<hours;k++){const m=start+k*60;n+=prof.mean[weekday(m)][hourOf(m)];}
+    return Math.round(share*n);
+  }
+  // Deterministic demo appointments: the usual booked share by hour, plus a part bunched in the morning peak
+  // (hours 2-5 after the start), which is what the staggering removes.
+  function demoBookings(start,count=48,seed=17,peak=0.25){
     let s=seed>>>0;const rnd=()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);
+    const cum=[];let acc=0;for(let k=0;k<24;k++){acc+=HOURLY[hourOf(start+k*60)];cum.push(acc);}
     const list=[];
     for(let i=0;i<count;i++){
-      const hour=rnd()<.7?2+Math.floor(rnd()*4):Math.floor(rnd()*12);
+      const u=rnd()*acc;
+      const hour=rnd()<peak?2+Math.floor(rnd()*4):cum.findIndex(c=>c>=u);
       list.push({id:'SEA-'+String(i+1).padStart(3,'0'),slot:start+hour*60+Math.floor(rnd()*3)*20,flexible:rnd()<.6,status:'active',delay:0});
     }
     return list.sort((a,b)=>a.slot-b.slot||a.id.localeCompare(b.id));
@@ -200,6 +213,6 @@
     mae:{profile:5.85,naiveLast20:4.77,naiveLast3h:8.08,yesterday:6.87}};
 
   const api={MONTHLY,SOURCE,WEEKDAY,HOURLY,PUNCTUALITY,ACCESSES,IDLE_L_PER_H,CO2_PER_L,BACKTEST,
-    parseTime,fmt,weekday,hourOf,parseCSV,hourlyCounts,demoSeries,profile,bookedLoad,forecast,capacity,lanesNeeded,queue,stagger,demoBookings};
+    parseTime,fmt,weekday,hourOf,parseCSV,hourlyCounts,demoSeries,profile,bookedLoad,forecast,capacity,lanesNeeded,queue,stagger,demoBookings,usualBooked,BOOKED_SHARE};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PortForecast=api;
 })(globalThis);

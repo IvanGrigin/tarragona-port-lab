@@ -23,15 +23,27 @@ test('hourly counts include zero hours and the profile averages by weekday and h
   assert.equal(p.mean[0][7],1.5);assert.equal(p.mean[0][8],0);
 });
 
-test('forecast with no bookings equals the baseline, bookings add their expected arrivals',()=>{
+test('forecast with no bookings is the unbooked share of the profile, bookings add their expected arrivals',()=>{
   const p=F.profile(F.demoSeries());
   const rows=F.forecast(p,start,[]);
   assert.equal(rows.length,24);
-  for(const r of rows){assert.equal(r.mean,r.baseline);assert.equal(r.booked,0);assert(r.p10<=r.mean&&r.mean<=r.p90);}
+  for(const r of rows){
+    const m=r.t;assert(Math.abs(r.baseline-(1-F.BOOKED_SHARE)*p.mean[F.weekday(m)][F.hourOf(m)])<1e-9);
+    assert.equal(r.mean,r.baseline);assert.equal(r.booked,0);assert(r.p10<=r.mean&&r.mean<=r.p90);}
   const b=[{id:'A',slot:start+5*60,flexible:false,status:'active'}];
   const total=F.forecast(p,start,b).reduce((a,r)=>a+r.booked,0);
   assert(Math.abs(total-1)<1e-9);
   assert.equal(F.forecast(p,start,[{...b[0],status:'cancelled'}]).reduce((a,r)=>a+r.booked,0),0);
+});
+
+test('no double count: a usual day of bookings gives back the historical total',()=>{
+  const p=F.profile(F.demoSeries());
+  const n=F.usualBooked(p,start),hist=F.forecast(p,start,[],24,0).reduce((a,r)=>a+r.mean,0);
+  const b=F.demoBookings(start,n,17,0).map(x=>({...x,slot:x.slot+30}));
+  const total=F.forecast(p,start,b).reduce((a,r)=>a+r.mean,0);
+  // Bookings near the ends of the horizon can arrive outside it, so allow 3 %.
+  assert(Math.abs(total-hist)/hist<0.03,`${total} vs ${hist}`);
+  assert.equal(F.MONTHLY.filter(r=>r[0].startsWith('2025-')).reduce((a,r)=>a+r[1],0),393150);
 });
 
 test('demo series keeps each published monthly total',()=>{
@@ -55,8 +67,8 @@ test('fluid queue clears after the horizon and reports idling',()=>{
 
 test('staggering moves only flexible bookings, never pushes an hour over capacity, and is deterministic',()=>{
   const p=F.profile(F.demoSeries());
-  const bookings=F.demoBookings(start);
-  const cap=95;
+  const bookings=F.demoBookings(start,F.usualBooked(p,start));
+  const cap=126;
   const before=F.forecast(p,start,bookings).map(r=>r.mean);
   const a=F.stagger(p,start,bookings,cap),b=F.stagger(p,start,bookings,cap);
   assert.deepEqual(a.moves,b.moves);
