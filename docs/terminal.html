@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101720">
+<title>Tarragona Port Lab | Terminal quay</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="sim.css?v=t18">
+<link rel="stylesheet" href="cabinet.css?v=t26">
+<style>
+.term{max-width:860px;margin:0 auto;padding:10px 12px 90px}
+.term h1{font-size:1.5rem;margin:4px 0 10px}
+.term .panel{padding:12px;margin:0 0 12px}
+.term label{display:grid;gap:4px;margin:8px 0;font-weight:700}
+.term select,.term input{font-size:1.05rem;min-height:48px;padding:8px 10px;width:100%;box-sizing:border-box}
+.list{list-style:none;margin:0;padding:0}.list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.pl{font:700 1.05rem ui-monospace,monospace;letter-spacing:.06em}
+.fine{font-size:.85rem;color:var(--muted)}
+.q button{min-height:52px;min-width:150px;font-weight:800;border-radius:8px;border:0;cursor:pointer}
+.q button.go{background:var(--orange);color:#101720}.q button.fin{background:#14532d;color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.kpis div{background:#0e1824;border:1px solid var(--line);border-radius:8px;padding:10px}.kpis strong{display:block;font-size:1.4rem}
+.err{color:#ff8a80}
+</style>
+<script defer src="cabinet.js?v=t46"></script>
+<script defer src="terminal.js?v=t46b"></script>
+<script defer src="comments.js?v=t21"></script>
+<link rel="stylesheet" href="mobile.css?v=t40">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Port Lab</b></span></a>
+  <nav aria-label="Navigation"><a href="challenges.html" data-l="tracks">Challenges</a><button id="signout" type="button" hidden data-l="signOut">Sign out</button>
+  <select id="lang" aria-label="Language"><option value="en">EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav>
+</header>
+<main class="term">
+  <p class="kicker" data-l="kicker">Challenge 2 · Terminal operator</p>
+  <h1 data-l="title">Terminal quay</h1>
+  <p data-l="intro"></p>
+
+  <form class="panel" id="login" hidden>
+    <p data-l="loginIntro">Sign in with the terminal code.</p>
+    <label><span data-l="code">Access code</span><input id="code" type="password" autocomplete="off"></label>
+    <button type="submit" data-l="signIn">Sign in</button>
+    <p class="err" id="login-err" role="alert"></p>
+  </form>
+
+  <div id="app" hidden>
+    <section class="panel">
+      <label><span data-l="pick">Terminal</span><select id="term"></select></label>
+      <p class="fine" id="cap"></p>
+      <p class="err" id="err" role="alert"></p>
+    </section>
+    <section class="panel"><h2 data-l="inside">At the quay now</h2><ul class="list" id="inside"></ul></section>
+    <section class="panel kpis" aria-label="Key figures">
+      <div><span data-l="kLoaded">Loaded</span><strong id="k-loaded">—</strong></div>
+      <div><span data-l="kWait">Gate → loading, min</span><strong id="k-wait">—</strong></div>
+      <div><span data-l="kLoad">Loading time, min</span><strong id="k-load">—</strong></div>
+      <div><span data-l="kOnTime">Started in the booked hour</span><strong id="k-ontime">—</strong></div>
+    </section>
+    <section class="panel"><h2 data-l="done">Loaded today</h2><div class="table-wrap"><table class="heat" id="done"></table></div></section>
+    <section class="panel"><h2 data-l="next">Booked for later today</h2><ul class="list" id="next"></ul></section>
+  </div>
+</main>
+</body>
+</html>

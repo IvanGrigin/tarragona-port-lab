@@ -138,7 +138,7 @@ const chip=s=>el('span',{className:'chip '+s,textContent:L('s_'+s)});
 const driverName=id=>reg.drivers.find(d=>d.id===id)?.name||'';
 
 function passBlock(v){
-  const link=location.href.split('#')[0]+'#pass='+encodeURIComponent(v.pass);
+  const link=new URL('driver.html',location.href).href+'#pass='+encodeURIComponent(v.pass);
   const token=el('textarea',{className:'cab-token',readOnly:true,value:v.pass});
   const copy=el('button',{type:'button',textContent:L('copy')});
   copy.onclick=async()=>{try{await navigator.clipboard.writeText(v.pass);copy.textContent=L('copied');}catch{token.select();}};

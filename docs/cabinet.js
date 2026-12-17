@@ -41,14 +41,23 @@
     const offset=new Date(guess.toLocaleString('en-US',{timeZone:'Europe/Madrid'}))-new Date(guess.toLocaleString('en-US',{timeZone:'UTC'}));
     return new Date(guess.getTime()-offset).toISOString();
   }
-  // Server day boundaries are UTC; the account pages ask for the UTC day of the Madrid date.
+  // The server works on Europe/Madrid days; the account pages ask for today's Madrid date.
   const dayParam=(offset=0)=>madridHour(offset,12).slice(0,10);
   class ApiError extends Error{constructor(status,reason){super(reason||String(status));this.status=status;}}
   const session=role=>store.get('portlab.cab.'+role);
+  // Open demo sandbox (T-0046): one id per browser, shared by all roles here; ?box= in a link joins another device's sandbox.
+  const BOX=(()=>{
+    const fromLink=new URLSearchParams(location.search).get('box');
+    if(fromLink&&/^[A-Za-z0-9_-]{12,64}$/.test(fromLink)){store.set('portlab.box',fromLink);return fromLink;}
+    let id=store.get('portlab.box');
+    if(!/^[A-Za-z0-9_-]{12,64}$/.test(id)){id=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(36).padStart(2,'0')).join('');store.set('portlab.box',id);}
+    return id;
+  })();
+  const boxHeader=code=>(!code||code.startsWith('demo-'))?{'X-Demo-Box':BOX}:{};
   async function api(role,path,{method='GET',body}={}){
     let response;
     try{
-      response=await fetch(BASE+path,{method,headers:{'X-Role-Code':session(role),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+      response=await fetch(BASE+path,{method,headers:{'X-Role-Code':session(role),...boxHeader(session(role)),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
     }catch{throw new ApiError(0,L('offline'));}
     if(response.headers.get('Content-Type')?.includes('text/csv'))return response.text();
     const data=await response.json().catch(()=>({}));
@@ -60,20 +69,42 @@
     try{const me=await api(role,'/me');if(me.role!==role)throw new ApiError(401,'role');return me;}
     catch(err){store.del('portlab.cab.'+role);throw err;}
   }
-  const signOut=role=>store.del('portlab.cab.'+role);
-  async function config(){const r=await fetch(BASE+'/config');if(!r.ok)throw new ApiError(r.status);return r.json();}
+  const signOut=role=>{store.del('portlab.cab.'+role);store.set('portlab.noauto.'+role,'1');};
+  async function config(){const r=await fetch(BASE+'/config',{headers:boxHeader('')});if(!r.ok)throw new ApiError(r.status);return r.json();}
   const el=(tag,props={},kids=[])=>{const n=Object.assign(document.createElement(tag),props);n.append(...[].concat(kids).filter(k=>k!=null));return n;};
-  // Open demo (T-0039): while the server allows it, the sign-in form gets a one-tap button.
-  const demoRole=(location.pathname.match(/(carrier|dispatcher|gate)\.html$/)||[])[1];
-  if(demoRole)config().then(cfg=>{
-    const form=cfg.open&&document.getElementById('code')?.closest('form');
+  // Open demo (T-0039, T-0046): while the server allows it, every account opens straight into the visitor's sandbox;
+  // after a deliberate sign-out the form keeps a one-tap button instead.
+  const demoRole=(location.pathname.match(/(carrier|dispatcher|gate|terminal|driver)\.html$/)||[])[1];
+  const apiRole=demoRole==='driver'?'carrier':demoRole;
+  if(demoRole)config().then(async cfg=>{
+    if(!cfg.open)return;
+    if(!session(apiRole)&&!store.get('portlab.noauto.'+apiRole)){try{await signIn(apiRole,'demo-'+apiRole);location.reload();return;}catch{}}
+    if(session(apiRole).startsWith('demo-'))demoBar();
+    const form=document.getElementById('code')?.closest('form');
     if(!form)return;
     const label=()=>({en:'Enter without a code (demo)',es:'Entrar sin código (demo)',ru:'Войти без кода (демо)'})[lang];
     const b=el('button',{type:'button',textContent:label()});
     b.style.cssText='display:block;width:100%;min-height:48px;margin-top:12px;background:#ffab65;color:#18202a;border:0;border-radius:6px;font:inherit;font-weight:800;cursor:pointer';
-    b.onclick=async()=>{try{await signIn(demoRole,'demo-'+demoRole);location.reload();}catch(err){b.textContent=L('offline');}};
+    b.onclick=async()=>{store.del('portlab.noauto.'+apiRole);try{await signIn(apiRole,'demo-'+apiRole);location.reload();}catch(err){b.textContent=L('offline');}};
     new MutationObserver(()=>{b.textContent=label();}).observe(document.documentElement,{attributeFilter:['lang']});
     form.append(b);
   }).catch(()=>{});
-  root.Cabinet={BASE,L,add,setLang,lang:()=>lang,LANGS,api,signIn,signOut,session,config,fmtTime,fmtDate,fmtDateTime,madridHour,dayParam,el,ApiError,store};
+  // The demo bar: which sandbox this is, the other participants' apps, a link for another device, and a reset.
+  const APPS=[['carrier','carrier.html'],['driver','driver.html'],['gate','gate.html'],['terminal','terminal.html'],['dispatcher','dispatcher.html']];
+  add({demoBar:['Open demo · your own sandbox: changes here are seen only by this browser and by devices you share the link with.','Demo abierta · tu propio entorno: los cambios solo los ve este navegador y los dispositivos con los que compartas el enlace.','Открытое демо · ваша песочница: изменения видит только этот браузер и устройства, которым вы дали ссылку.'],
+    share:['Copy link for another device','Copiar enlace para otro dispositivo','Ссылка для другого устройства'],copied:['Link copied','Enlace copiado','Ссылка скопирована'],
+    resetBox:['Reset sandbox','Restablecer entorno','Сбросить песочницу'],resetBoxQ:['Restore the demo day in this sandbox?','¿Restaurar el día de demostración en este entorno?','Вернуть демо-день в этой песочнице?'],
+    driver:['Driver','Conductor','Водитель'],terminal:['Terminal','Terminal','Терминал'],apps:['Apps','Aplicaciones','Приложения']});
+  function demoBar(){
+    if(document.getElementById('demo-bar'))return;
+    const bar=el('div',{id:'demo-bar'});
+    bar.style.cssText='background:#2a2113;border-bottom:1px solid #ffab65;color:#ffe2c4;padding:8px 12px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center';
+    const btn=(text,fn)=>{const b=el('button',{type:'button',textContent:text,onclick:fn});b.style.cssText='min-height:40px;padding:4px 10px;border-radius:6px;border:1px solid #ffab65;background:transparent;color:inherit;font:inherit;cursor:pointer';return b;};
+    const nav=el('span',{},APPS.map(([r,href])=>{const a=el('a',{href,textContent:L(r)});a.style.cssText='color:#ffab65;margin-right:10px;display:inline-block;min-height:32px;line-height:32px'+(r===demoRole?';font-weight:800;text-decoration:none':'');return a;}));
+    const share=btn(L('share'),async()=>{const link=location.origin+location.pathname+'?box='+BOX;try{await navigator.clipboard.writeText(link);share.textContent=L('copied');}catch{prompt(L('share'),link);}});
+    const reset=btn(L('resetBox'),async()=>{if(!confirm(L('resetBoxQ')))return;await fetch(BASE+'/reset',{method:'POST',headers:{'X-Role-Code':'demo-dispatcher','X-Demo-Box':BOX}});location.reload();});
+    bar.append(el('span',{textContent:L('demoBar')}),nav,share,reset);
+    document.querySelector('header')?.after(bar);
+  }
+  root.Cabinet={BOX,BASE,L,add,setLang,lang:()=>lang,LANGS,api,signIn,signOut,session,config,fmtTime,fmtDate,fmtDateTime,madridHour,dayParam,el,ApiError,store};
 })(globalThis);
