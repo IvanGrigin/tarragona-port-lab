@@ -142,6 +142,11 @@ func routes(h *Hub, dir, key string, telegram bool) http.Handler {
 	team := os.Getenv("PORTLAB_TEAM_CODE")
 	newCommentBoard(os.Getenv("PORTLAB_COMMENTS"), team, key, env("PORTLAB_ORIGIN", "https://ivangrigin.github.io")).routes(mux)
 	newApproachETA(os.Getenv("GOOGLE_ROUTES_KEY"), "https://routes.googleapis.com", env("PORTLAB_ORIGIN", "https://ivangrigin.github.io")).routes(mux)
+	if cab, err := newCabinet(os.Getenv("PORTLAB_CABINET"), parseCodes(os.Getenv("PORTLAB_DISPATCH_CODE"), os.Getenv("PORTLAB_GATE_CODE"), os.Getenv("PORTLAB_CARRIER_CODES")), env("PORTLAB_ORIGIN", "https://ivangrigin.github.io"), time.Now); err == nil {
+		cab.routes(mux)
+	} else {
+		log.Printf("cabinet disabled: %v", err)
+	}
 	newConnectAPI(env("PORTLAB_ORIGIN", "https://ivangrigin.github.io")).routes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
