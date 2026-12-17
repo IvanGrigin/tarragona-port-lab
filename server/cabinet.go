@@ -101,15 +101,13 @@ type Receipt struct {
 	DriverName string    `json:"driver"`
 	Allowed    int       `json:"allowedMinutes"`
 	Overstay   int       `json:"overstayMinutes"`
-	Surcharge  int       `json:"surchargeEUR"`
 	BonusLost  bool      `json:"bonusLost"`
+	// Delay is present when the stay needs a responsibility decision (T-0048). No fee is calculated.
+	Delay *DelayReview `json:"delay,omitempty"`
 }
 
 // Allowed stay inside the port per cargo class, in minutes (assumption until the Port Authority sets it).
 var allowedStay = map[string]int{"standard": 60, "grain": 90, "meal": 90, "oil": 120, "chilled": 60, "inspection": 150, "urgent": 45}
-
-// Overstay surcharge per started 15 minutes, euros (demo value; the tariff belongs to the Port Authority).
-const overstayFee = 10
 
 // External waiting area outside the gate, where early trucks wait to be called in (location given by the team).
 var callInParking = map[string]any{"name": "Truck parking · Pol. Ind. Francolí (READY Tarragona area)", "distanceKm": 0.5,
@@ -155,6 +153,8 @@ type Visit struct {
 	StayUntil time.Time `json:"stayUntil,omitempty"`
 	LoadStart time.Time `json:"loadStart,omitempty"`
 	LoadEnd   time.Time `json:"loadEnd,omitempty"`
+	Park      string    `json:"parking,omitempty"`
+	ParkUntil time.Time `json:"parkingUntil,omitempty"`
 	Inspect   bool      `json:"inspect,omitempty"`
 	InspectP  float64   `json:"inspectProbability,omitempty"`
 	Receipt   *Receipt  `json:"receipt,omitempty"`
@@ -197,6 +197,8 @@ type cabState struct {
 	Vehicles  []*Vehicle     `json:"vehicles"`
 	Salt      string         `json:"salt"`
 	Incidents []Incident     `json:"incidents"`
+	// ParkSpaces is the size of the external parking in this demo; nil means the default.
+	ParkSpaces *int `json:"parkingSpaces,omitempty"`
 }
 
 type role struct {
@@ -382,7 +384,7 @@ func (c *cabinet) booked(terminal string, hour time.Time, skip string) int {
 
 // sweep marks bookings that never arrived as no-shows, 30 minutes after their window.
 func (c *cabinet) sweep(now time.Time) bool {
-	changed := false
+	changed := c.sweepParking(now)
 	for _, v := range c.st.Visits {
 		if (v.Status == "booked" || v.Status == "accredited") && now.After(v.To.Add(slotGrace)) {
 			v.Status = "noshow"
@@ -520,9 +522,10 @@ type risk struct {
 }
 
 // riskOf scores a driver, vehicle or company from its own history (0 = no concern, 100 = highest).
-// Weights are stated assumptions: incident 30, no-show 15, late 10, overstay 8, new entity 15, on-time visit −2.
+// Weights are stated assumptions: incident 30, no-show 15, late 10, new entity 15, on-time visit −2.
+// Time spent inside does not enter here: delay points are a separate reliability score (T-0048).
 func (c *cabinet) riskOf(match func(v *Visit) bool, incidents func(i Incident) bool) risk {
-	var late, noshow, over, done, ontime, inc int
+	var late, noshow, done, ontime, inc int
 	for _, v := range c.st.Visits {
 		if !match(v) {
 			continue
@@ -537,9 +540,6 @@ func (c *cabinet) riskOf(match func(v *Visit) bool, incidents func(i Incident) b
 			} else {
 				ontime++
 			}
-			if v.Receipt != nil && v.Receipt.Overstay > 0 {
-				over++
-			}
 		}
 	}
 	for _, i := range c.st.Incidents {
@@ -547,7 +547,7 @@ func (c *cabinet) riskOf(match func(v *Visit) bool, incidents func(i Incident) b
 			inc++
 		}
 	}
-	score := 30*inc + 15*noshow + 10*late + 8*over - 2*ontime
+	score := 30*inc + 15*noshow + 10*late - 2*ontime
 	r := risk{}
 	add := func(n int, what string) {
 		if n > 0 {
@@ -557,7 +557,6 @@ func (c *cabinet) riskOf(match func(v *Visit) bool, incidents func(i Incident) b
 	add(inc, "incidents")
 	add(noshow, "no-shows")
 	add(late, "late arrivals")
-	add(over, "overstays")
 	if done < 3 {
 		score += 15
 		r.Reasons = append(r.Reasons, "new or few visits")
@@ -966,16 +965,10 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 				return false
 			}
 			v.Status, v.Pass, v.Check = "cancelled", "", ""
+			v.Park, v.ParkUntil = "", time.Time{}
 			v.History = append(v.History, Change{now, by, strings.TrimSpace("cancelled " + note)})
 		case "callin":
-			// The truck waits at the external parking; the dispatcher calls it in when the terminal is ready.
-			if who.Kind != "dispatcher" || v.Status != "accredited" {
-				fail(w, 409, "cannot call in")
-				return false
-			}
-			v.History = append(v.History, Change{now, "dispatcher", "called in from the external parking"})
-			c.st.Messages = append(c.st.Messages, CabMessage{ID: len(c.st.Messages) + 1, At: now, To: v.Carrier,
-				Text: fmt.Sprintf("%s %s: come to the gate now (called in from the Francolí parking).", v.ID, v.Plate)})
+			return c.callIn(w, v, who, now)
 		case "move":
 			hour := in.From.UTC()
 			if who.Kind != "dispatcher" || !(v.Status == "booked" || v.Status == "accredited") || !hour.Equal(hour.Truncate(time.Hour)) || hour.Before(now.Truncate(time.Hour)) {
@@ -1069,9 +1062,8 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 					rc := &Receipt{In: v.InAt, Out: now, Minutes: int(now.Sub(v.InAt) / time.Minute), OnTime: !v.Late, Allowed: allowedStay[v.Cargo]}
 					if rc.Minutes > rc.Allowed {
 						rc.Overstay = rc.Minutes - rc.Allowed
-						rc.Surcharge = overstayFee * ((rc.Overstay + 14) / 15)
-						rc.BonusLost = true
 					}
+					rc.Delay = newDelayReview(v, now)
 					if d := c.driver(v.Driver, v.Carrier); d != nil {
 						rc.DriverName = d.Name
 					}
@@ -1163,6 +1155,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		best.Inspect, best.InspectP = drawInspection(score)
 		extra["risk"], extra["riskReasons"], extra["inspect"], extra["inspectProbability"] = score, reasons, best.Inspect, best.InspectP
 		best.Status = "in"
+		best.Park, best.ParkUntil = "", time.Time{}
 		best.InAt = now
 		best.StayUntil = now.Add(time.Duration(allowedStay[best.Cargo]) * time.Minute)
 		best.Late = now.After(best.To)
@@ -1170,6 +1163,24 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		return decide(best, "ADMIT", 0)
 	})
 
+	handle("POST /api/cab/delay/{id}", "carrier dispatcher", c.delayAction)
+	handle("POST /api/cab/parking/{id}", "carrier dispatcher", c.parkingAction)
+	handle("GET /api/cab/parking", "carrier dispatcher gate terminal", func(w http.ResponseWriter, _ *http.Request, _ role, _ time.Time) bool {
+		writeJSON(w, 200, map[string]int{"spaces": c.parkingSpaces(), "used": c.parkingUsed()})
+		return false
+	})
+	handle("POST /api/cab/parking", "dispatcher", func(w http.ResponseWriter, r *http.Request, _ role, _ time.Time) bool {
+		var in struct {
+			Spaces int `json:"spaces"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&in) != nil || in.Spaces < 0 || in.Spaces > 500 {
+			fail(w, 400, "spaces must be 0-500")
+			return false
+		}
+		c.st.ParkSpaces = &in.Spaces
+		writeJSON(w, 200, map[string]int{"spaces": c.parkingSpaces(), "used": c.parkingUsed()})
+		return true
+	})
 	handle("GET /api/cab/audit", "dispatcher", func(w http.ResponseWriter, _ *http.Request, _ role, _ time.Time) bool {
 		ok, n := chainIntact(c.st.Events)
 		writeJSON(w, 200, map[string]any{"intact": ok, "events": n})
@@ -1453,7 +1464,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			Cancelled int     `json:"cancelled"`
 			Turnround float64 `json:"turnroundMinutes"`
 			Overstays int     `json:"overstays"`
-			Surcharge int     `json:"surchargeEUR"`
+			Points    int     `json:"delayPoints"`
 			Risk      int     `json:"risk"`
 			// Plan versus actual (T-0042): entries before the slot start (inside the grace), mean signed and absolute
 			// deviation of the entry from the slot start, and visits moved to another hour at least once.
@@ -1502,9 +1513,9 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			if v.Receipt != nil {
 				x.Turnround += float64(v.Receipt.Minutes)
 				turns[v.Carrier]++
-				if v.Receipt.Overstay > 0 {
+				if p := pointsLost(v); p > 0 {
 					x.Overstays++
-					x.Surcharge += v.Receipt.Surcharge
+					x.Points += p
 				}
 			}
 		}
@@ -1532,6 +1543,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			Label   string   `json:"label"`
 			Carrier string   `json:"carrier"`
 			Risk    int      `json:"risk"`
+			Reliab  int      `json:"reliability"`
 			Reasons []string `json:"reasons"`
 			Blocked bool     `json:"blocked,omitempty"`
 		}
@@ -1540,19 +1552,19 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		for _, co := range c.st.Companies {
 			if mine(co.ID) {
 				r := c.riskOf(func(v *Visit) bool { return v.Carrier == co.ID }, func(i Incident) bool { return i.Carrier == co.ID })
-				out = append(out, row{"company", co.ID, co.Name, co.ID, r.Risk, r.Reasons, false})
+				out = append(out, row{"company", co.ID, co.Name, co.ID, r.Risk, c.reliability(func(v *Visit) bool { return v.Carrier == co.ID }), r.Reasons, false})
 			}
 		}
 		for _, d := range c.st.Drivers {
 			if mine(d.Carrier) {
 				r := c.riskOf(func(v *Visit) bool { return v.Driver == d.ID }, func(i Incident) bool { return i.Driver == d.ID })
-				out = append(out, row{"driver", d.ID, d.Name, d.Carrier, r.Risk, r.Reasons, d.Blocked})
+				out = append(out, row{"driver", d.ID, d.Name, d.Carrier, r.Risk, c.reliability(func(v *Visit) bool { return v.Driver == d.ID }), r.Reasons, d.Blocked})
 			}
 		}
 		for _, t := range c.st.Vehicles {
 			if mine(t.Carrier) {
 				r := c.riskOf(func(v *Visit) bool { return v.Vehicle == t.ID }, func(i Incident) bool { return i.Vehicle == t.ID })
-				out = append(out, row{"vehicle", t.ID, t.Plate, t.Carrier, r.Risk, r.Reasons, false})
+				out = append(out, row{"vehicle", t.ID, t.Plate, t.Carrier, r.Risk, c.reliability(func(v *Visit) bool { return v.Vehicle == t.ID }), r.Reasons, false})
 			}
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i].Risk > out[j].Risk })
@@ -1569,6 +1581,9 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		c.st.Visits, c.st.Events, c.st.Messages, c.st.Capacity, c.st.Seq = nil, nil, nil, map[string]int{}, 0
 		c.st.Companies, c.st.Drivers, c.st.Vehicles, c.st.Incidents = nil, nil, nil, nil
 		c.seed()
+		if c.sandbox {
+			c.seedSandboxExtras()
+		}
 		writeJSON(w, 200, map[string]int{"visits": len(c.st.Visits)})
 		return true
 	})

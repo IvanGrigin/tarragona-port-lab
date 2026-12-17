@@ -24,7 +24,9 @@
     hEarly:['Early','Pronto','Раньше'],hDev:['Entry vs slot, min','Entrada vs franja, min','Въезд от слота, мин'],hRebook:['Moved','Movidas','Перенесены'],
     callIn:['Call in','Llamar','Вызвать'],callInDone:['Called in: the carrier got a message to leave the parking.','Llamado: el transportista recibió el aviso para salir del aparcamiento.','Вызван: перевозчик получил сообщение выехать с парковки.'],
     overTag:['over stay by {0} min','excede {0} min','сверх нормы {0} мин'],insideUntil:['inside, allowed until {0}','dentro, permitido hasta {0}','внутри, норма до {0}'],
-    hOver:['Overstays','Excesos','Простои'],hFee:['Surcharge, €','Recargo, €','Доплата, €'],
+    hOver:['Voluntary delays','Demoras voluntarias','Задержки по своей воле'],hFee:['Points lost','Puntos perdidos','Снято баллов'],hRel:['Reliability','Fiabilidad','Надёжность'],
+    spaces:['Spaces (demo parameter)','Plazas (parámetro de la demo)','Мест (параметр демо)'],delayConfirm:['Confirm voluntary delay','Confirmar demora voluntaria','Подтвердить задержку по своей воле'],
+    delayExcuse:['Excuse…','Justificar…','Признать обоснованной…'],
     riskTitle:['Risk rating: who to inspect first','Riesgo: a quién inspeccionar primero','Рейтинг риска: кого досматривать первым'],
     hWho:['Company, driver or truck','Empresa, conductor o camión','Компания, водитель или машина'],hRisk:['Risk 0–100','Riesgo 0–100','Риск 0–100'],hWhy:['Why','Motivos','Почему'],
     statsKicker:['All recorded visits','Todas las visitas registradas','Все записанные визиты'],statsTitle:['Punctuality by carrier','Puntualidad por transportista','Пунктуальность по перевозчикам'],
@@ -65,7 +67,7 @@
     e_other:['Request failed ({0}).','La solicitud falló ({0}).','Запрос не выполнен ({0}).'],problemDriver:['Driver {0} ({1}): {2}','Conductor {0} ({1}): {2}','Водитель {0} ({1}): {2}'],problemVehicle:['Vehicle {0} ({1}): {2}','Vehículo {0} ({1}): {2}','Машина {0} ({1}): {2}']
   });
   const TERMINALS=['central','navarra','west'],CARGO=['standard','grain','meal','oil','chilled','inspection','urgent'],STATUS=['booked','accredited','in','out','noshow','cancelled'];
-  let data={visits:[],load:[],events:[],messages:[],reg:{companies:[],drivers:[],vehicles:[]},stats:[],ratings:[]},timer=0;
+  let data={visits:[],load:[],events:[],messages:[],reg:{companies:[],drivers:[],vehicles:[]},stats:[],ratings:[],parking:{spaces:0,used:0}},timer=0;
   const errText=err=>err.status===401?L('e_unauthorised'):(L('e_'+err.message)!=='e_'+err.message?L('e_'+err.message):err.message===L('offline')?err.message:L('e_other',err.message));
   const show=(id,err)=>{$(id).textContent=err?errText(err):'';if(err?.status===401)signOut();};
   function translateStatic(){
@@ -143,13 +145,20 @@
           el('button',{type:'button',className:'act',textContent:L('cancel'),onclick:()=>cancelVisit(v)}));
       }
       // Trucks waiting at the external parking are called in when the terminal is ready (T-0034).
-      if(v.status==='accredited')acts.push(el('button',{type:'button',className:'act',textContent:L('callIn'),onclick:()=>callIn(v)}));
+      if(v.status==='accredited'&&v.parking==='parked')acts.push(el('button',{type:'button',className:'act',textContent:L('callIn'),onclick:()=>callIn(v)}));
+      const d=v.receipt&&v.receipt.delay;
+      if(d){
+        if(d.status!=='confirmed'&&d.extraMinutes>=0)acts.push(el('button',{type:'button',className:'act',textContent:L('delayConfirm'),onclick:()=>decideDelay(v,'confirm','voluntary')}));
+        const why=el('select',{className:'act','ariaLabel':L('delayExcuse')},[el('option',{value:'',textContent:L('delayExcuse')}),...['terminal','control','rest','breakdown','other'].map(k=>el('option',{value:k,textContent:L('r_'+k)}))]);
+        why.onchange=()=>{if(why.value)decideDelay(v,'excuse',why.value);};
+        acts.push(why,...C.delayLines(v.receipt).map(t=>el('small',{style:'display:block;max-width:320px',textContent:t})));
+      }
       const hist=el('details',{className:'hist'},[el('summary',{textContent:L('history')}),
         el('ol',{},(v.history||[]).map(h=>el('li',{textContent:`${C.fmtTime(h.at)} · ${h.by} · ${h.what}`})))]);
       return el('tr',{},[el('td',{textContent:`${C.fmtTime(v.from)}–${C.fmtTime(v.to)}`}),
         el('th',{scope:'row',textContent:`${v.plate}${v.trailer?' / '+v.trailer:''}`}),el('td',{textContent:company(v.carrier)}),
         el('td',{textContent:`${L('c_'+v.cargo)} · ${L('b_'+v.body)}`}),el('td',{textContent:L('t_'+v.terminal)}),
-        el('td',{},[chip(v),v.late?el('span',{className:'chip late',textContent:' '+L('late')}):null,stayTag(v)]),el('td',{},[...acts,hist])]);
+        el('td',{},[chip(v),v.parking?el('span',{className:'chip',textContent:' '+L('p_'+v.parking)}):null,v.late?el('span',{className:'chip late',textContent:' '+L('late')}):null,stayTag(v)]),el('td',{},[...acts,hist])]);
     }):[el('tr',{},el('td',{colSpan:7,textContent:L('noVisits')}))];
     $('visits').replaceChildren(el('thead',{},head),el('tbody',{},body));
   }
@@ -158,6 +167,16 @@
     if(v.status!=='in'||!v.stayUntil)return null;
     const over=Math.floor((Date.now()-Date.parse(v.stayUntil))/60000);
     return el('span',{className:'chip '+(over>0?'late':''),textContent:' '+(over>0?L('overTag',over):L('insideUntil',C.fmtTime(v.stayUntil)))});
+  }
+  async function decideDelay(v,decision,reason){
+    try{await C.api(ROLE,`/delay/${v.id}`,{method:'POST',body:{decision,reason}});await refresh();}
+    catch(err){show('visit-err',err);}
+  }
+  function renderParking(){
+    const input=el('input',{type:'number',min:0,max:500,value:data.parking.spaces,style:'width:6rem','ariaLabel':L('spaces')});
+    input.onchange=async()=>{try{await C.api(ROLE,'/parking',{method:'POST',body:{spaces:Number(input.value)}});await refresh();}catch(err){show('visit-err',err);}};
+    if($('parking').contains(document.activeElement))return;
+    $('parking').replaceChildren(el('strong',{textContent:L('parkUse',data.parking.used,data.parking.spaces)+' '}),el('label',{},[L('spaces')+' ',input]));
   }
   async function callIn(v){
     try{await C.api(ROLE,`/visits/${v.id}/callin`,{method:'POST',body:{}});await refresh();$('visit-err').textContent=L('callInDone');}
@@ -196,19 +215,19 @@
     const rows=[...data.stats].sort((a,b)=>b.noShow/Math.max(1,b.visits)-a.noShow/Math.max(1,a.visits)||b.late-a.late);
     const head=el('tr',{},['hCarrier','hVisits','hOnTime','hEarly','hLateN','hNoshow','hNoshowRate','hDev','hRebook','hCancelled','hTurn','hOver','hFee'].map(k=>el('th',{scope:'col',textContent:L(k)})));
     $('stats').replaceChildren(el('thead',{},head),el('tbody',{},rows.map(r=>el('tr',{},[el('th',{scope:'row',textContent:company(r.carrier)}),
-      ...[r.visits,r.onTime,r.early||0,r.late,r.noShow,`${Math.round(100*r.noShow/Math.max(1,r.visits))} %`,r.absDeviationMinutes?`${r.deviationMinutes>0?'+':''}${r.deviationMinutes} (±${r.absDeviationMinutes})`:'—',r.rebooked||0,r.cancelled,r.turnroundMinutes?r.turnroundMinutes.toFixed(0):'—',r.overstays||0,r.surchargeEUR||0].map(x=>el('td',{textContent:String(x)}))]))));
-    $('risk').replaceChildren(el('thead',{},el('tr',{},['hWho','hRisk','hWhy'].map(k=>el('th',{scope:'col',textContent:L(k)})))),
+      ...[r.visits,r.onTime,r.early||0,r.late,r.noShow,`${Math.round(100*r.noShow/Math.max(1,r.visits))} %`,r.absDeviationMinutes?`${r.deviationMinutes>0?'+':''}${r.deviationMinutes} (±${r.absDeviationMinutes})`:'—',r.rebooked||0,r.cancelled,r.turnroundMinutes?r.turnroundMinutes.toFixed(0):'—',r.overstays||0,r.delayPoints||0].map(x=>el('td',{textContent:String(x)}))]))));
+    $('risk').replaceChildren(el('thead',{},el('tr',{},['hWho','hRisk','hRel','hWhy'].map(k=>el('th',{scope:'col',textContent:L(k)})))),
       el('tbody',{},data.ratings.slice(0,12).map(r=>el('tr',{},[el('th',{scope:'row',textContent:r.label}),
-        el('td',{textContent:r.risk+(r.blocked?' · ⛔':'')}),el('td',{textContent:(r.reasons||[]).join('; ')||'—'})]))));
+        el('td',{textContent:r.risk+(r.blocked?' · ⛔':'')}),el('td',{textContent:String(r.reliability)}),el('td',{textContent:(r.reasons||[]).join('; ')||'—'})]))));
   }
-  function render(){translateStatic();renderKpis();renderHeat();renderGateForecast();
+  function render(){translateStatic();renderKpis();renderParking();renderHeat();renderGateForecast();
     if(!$('sea-terminal').options.length){fillSea();$('sea-run').onclick=planTerminal;}renderVisits();renderLog();renderRegistrations();renderMessages();renderStats();}
   async function refresh(){
     const day=C.dayParam(0);
     try{
-      const [visits,load,events,messages,reg,stats,ratings]=await Promise.all([C.api(ROLE,'/visits?day='+day),C.api(ROLE,'/load?day='+day),
-        C.api(ROLE,'/events?day='+day),C.api(ROLE,'/messages'),C.api(ROLE,'/register'),C.api(ROLE,'/stats'),C.api(ROLE,'/ratings')]);
-      data={visits,load,events,messages,reg,stats,ratings};
+      const [visits,load,events,messages,reg,stats,ratings,parking]=await Promise.all([C.api(ROLE,'/visits?day='+day),C.api(ROLE,'/load?day='+day),
+        C.api(ROLE,'/events?day='+day),C.api(ROLE,'/messages'),C.api(ROLE,'/register'),C.api(ROLE,'/stats'),C.api(ROLE,'/ratings'),C.api(ROLE,'/parking')]);
+      data={visits,load,events,messages,reg,stats,ratings,parking};
       if(!$('dlg').open)render();else renderLog();
       show('visit-err');
     }catch(err){show('visit-err',err);}

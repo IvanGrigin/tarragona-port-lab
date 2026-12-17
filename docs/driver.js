@@ -16,11 +16,36 @@
     messages:['Messages from the port','Mensajes del puerto','Сообщения порта'],none:['No messages.','Sin mensajes.','Сообщений нет.'],
     eta:['Arrival at 20 km: am I on time?','Llegada a 20 km: ¿llego a tiempo?','Прибытие за 20 км: успеваю?'],
     receipt:['Exit receipt','Recibo de salida','Квитанция о выезде'],inside:['{0} min inside, allowed {1}','{0} min dentro, permitido {1}','{0} мин внутри, норма {1}'],
-    over:['Over the allowed stay by {0} min: surcharge €{1}','Exceso de {0} min: recargo {1} €','Сверх нормы {0} мин: доплата {1} €'],
+    parkReserve:['Reserve a parking space','Reservar plaza en el aparcamiento','Забронировать место на парковке'],
+    parkArrive:['I am at the parking','Estoy en el aparcamiento','Я на парковке'],parkLeave:['Release my space','Liberar mi plaza','Освободить место'],
+    parkAfter:['Loading is finished. Need to wait? Reserve a space outside.','La carga ha terminado. ¿Necesitas esperar? Reserva plaza fuera.','Погрузка закончена. Нужно подождать? Забронируйте место снаружи.'],
+    parkFull:['No free spaces. If you have not left yet, wait at your base. If you are already on the road, ask the port for an alternative.','No hay plazas libres. Si aún no has salido, espera en origen. Si ya estás en ruta, pide una alternativa al puerto.','Свободных мест нет. Если ещё не выехали, ждите у себя. Если уже в пути, попросите у порта альтернативу.'],
+    parkAsk:['I am on the road: ask for an alternative','Estoy en ruta: pedir alternativa','Я уже в пути: попросить альтернативу'],
     gateNote:['At the gate: plate, document (last 4 characters) and trailer are checked against this pass.','En el acceso se comprueban la matrícula, el documento (últimos 4 caracteres) y el remolque frente a este pase.','На КПП номер машины, документ (последние 4 символа) и прицеп сверяются с этим пропуском.'],
     e_unauthorised:['Session expired. Sign in again.','Sesión caducada. Vuelve a entrar.','Сессия истекла. Войдите снова.']
   });
-  let visits=[],messages=[];
+  let visits=[],messages=[],lot={spaces:0,used:0},full='';
+  async function park(v,action){
+    full='';
+    try{await C.api(ROLE,'/parking/'+v.id,{method:'POST',body:{action}});}
+    catch(err){if(err.message==='parking full')full=v.id;}
+    await refresh();
+  }
+  function parkingBlock(v){
+    const loaded=v.loadEnd&&!v.loadEnd.startsWith('0001')&&(v.status==='in'||v.status==='out');
+    if(v.status!=='accredited'&&!loaded&&!v.parking)return null;
+    const b=(key,action)=>el('button',{type:'button',className:'cta',style:'width:100%;border:0;font:inherit;font-weight:800',textContent:L(key),onclick:()=>park(v,action)});
+    const kids=[el('p',{className:'fine',textContent:L('parkUse',lot.used,lot.spaces)+(v.parking?' · '+L('p_'+v.parking):'')})];
+    if(!v.parking||v.parking==='alternative'){
+      if(loaded)kids.push(el('p',{textContent:L('parkAfter')}));
+      kids.push(b('parkReserve','reserve'));
+      if(full===v.id&&v.parking!=='alternative')kids.push(el('p',{className:'alert',textContent:L('parkFull')}),b('parkAsk','alternative'));
+    }else{
+      if(v.parking==='reserved')kids.push(b('parkArrive','arrive'));
+      kids.push(b('parkLeave','leave'));
+    }
+    return el('div',{},kids);
+  }
   const pick=()=>$('truck').value;
   function translate(){
     document.documentElement.lang=C.lang();$('lang').value=C.lang();
@@ -49,7 +74,9 @@
         el('dt',{textContent:L('terminal')}),el('dd',{textContent:L('t_'+v.terminal)}),
         el('dt',{textContent:L('status')}),el('dd',{textContent:L('s_'+v.status)})]),
       await passBlock(v.pass),
-      r?el('p',{className:'note',textContent:`${L('receipt')}: ${L('inside',r.minutes,r.allowedMinutes||'—')}${r.overstayMinutes>0?' · '+L('over',r.overstayMinutes,r.surchargeEUR):''}`}):null,
+      r?el('p',{className:'note',textContent:`${L('receipt')}: ${L('inside',r.minutes,r.allowedMinutes||'—')}`}):null,
+      ...C.delayLines(r).map(t=>el('p',{className:'note',textContent:t})),
+      parkingBlock(v),
       el('a',{className:'cta',href:'approach.html',textContent:L('eta')}),
       el('h2',{textContent:L('messages')}),
       el('ul',{className:'msgs'},mine.length?mine.map(m=>el('li',{},[el('span',{className:'fine',textContent:C.fmtTime(m.at)+' '}),m.text])):[el('li',{textContent:L('none')})])
@@ -57,11 +84,11 @@
   }
   async function refresh(){
     try{
-      [visits,messages]=await Promise.all([C.api(ROLE,'/visits?day='+C.dayParam(0)),C.api(ROLE,'/messages')]);
+      [visits,messages,lot]=await Promise.all([C.api(ROLE,'/visits?day='+C.dayParam(0)),C.api(ROLE,'/messages'),C.api(ROLE,'/parking')]);
       const keep=pick()||C.store.get('portlab.driver.visit');
       const live=visits.filter(v=>v.status!=='cancelled');
       $('truck').replaceChildren(...live.map(v=>el('option',{value:v.id,textContent:`${v.plate} · ${C.fmtTime(v.from)} · ${L('s_'+v.status)}`})));
-      const first=live.find(v=>v.status==='booked'||v.status==='accredited')||live[0];
+      const first=live.find(v=>v.parking==='parked'||v.parking==='called')||live.find(v=>v.status==='booked'||v.status==='accredited')||live[0];
       $('truck').value=live.some(v=>v.id===keep)?keep:(first?.id||'');
       await render();
     }catch(err){$('trip').replaceChildren(el('p',{className:'alert',textContent:err.status===401?L('e_unauthorised'):err.message}));}

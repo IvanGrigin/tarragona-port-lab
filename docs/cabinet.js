@@ -24,6 +24,19 @@
     t_central:['Moll de Castella · agri-food','Moll de Castella · agroalimentario','Моль-де-Кастелья · агро'],
     t_navarra:['Moll d’Aragó i Navarra · agri-food and bulk','Moll d’Aragó i Navarra · agroalimentario y granel','Моль-д’Араго и Наварра · агро и навалочные'],
     t_west:['Border inspection post (PIF)','Puesto de inspección fronteriza (PIF)','Пункт пограничного досмотра (PIF)'],
+    // External parking (T-0049) and delay review (T-0048).
+    p_reserved:['space reserved','plaza reservada','место забронировано'],p_parked:['waiting at the parking','esperando en el aparcamiento','ждёт на парковке'],
+    p_called:['called to the gate','llamado al acceso','вызван к КПП'],p_alternative:['asks for an alternative','pide una alternativa','просит альтернативу'],
+    parkUse:['External parking: {0} of {1} spaces taken','Aparcamiento exterior: {0} de {1} plazas ocupadas','Парковка снаружи: занято {0} из {1} мест'],
+    d_review:['Long stay, waiting for the dispatcher’s decision. Nothing is deducted.','Estancia larga, pendiente de la decisión del despachador. No se descuenta nada.','Долгое пребывание, ждёт решения диспетчера. Ничего не списано.'],
+    d_extra:['{0} min between the end of loading and the exit, beyond the normal drive out','{0} min entre el fin de carga y la salida, por encima del trayecto normal','{0} мин между концом погрузки и выездом сверх обычного пути'],
+    d_noLoadEnd:['The terminal did not record the end of loading, so the delay cannot be calculated','La terminal no registró el fin de carga, así que la demora no se puede calcular','Терминал не отметил конец погрузки, поэтому задержку посчитать нельзя'],
+    d_confirmed:['Voluntary delay confirmed: −{0} points, trip bonus suspended. No fee.','Demora voluntaria confirmada: −{0} puntos, bono del viaje suspendido. Sin recargo.','Добровольная задержка подтверждена: −{0} баллов, бонус за рейс снят. Денег не списываем.'],
+    d_confirmedZero:['Voluntary delay confirmed, within the grace period: no points lost.','Demora voluntaria confirmada, dentro de la cortesía: sin puntos perdidos.','Задержка подтверждена, но в пределах льготного времени: баллы не сняты.'],
+    d_excused:['Delay excused ({0}). No points lost, bonus kept.','Demora justificada ({0}). Sin puntos perdidos, bono conservado.','Задержка признана обоснованной ({0}). Баллы и бонус сохранены.'],
+    d_dispute:['Carrier disputes: {0}','El transportista reclama: {0}','Перевозчик оспаривает: {0}'],
+    r_voluntary:['voluntary','voluntaria','по своей воле'],r_terminal:['terminal delay','retraso de la terminal','задержка терминала'],r_control:['inspection or safety','control o seguridad','проверка или безопасность'],
+    r_rest:['mandatory rest','descanso obligatorio','обязательный отдых'],r_breakdown:['breakdown','avería','поломка'],r_other:['other justified reason','otro motivo justificado','другая уважительная причина'],
     s_booked:['booked','reservado','забронирован'],s_accredited:['accredited','acreditado','допущен'],s_in:['inside','dentro','на территории'],
     s_out:['left','salió','выехал'],s_cancelled:['cancelled','cancelado','отменён'],s_noshow:['no-show','no presentado','неявка'],
     s_verified:['verified','verificado','проверен'],s_rejected:['rejected','rechazado','отклонён'],s_pending:['pending','pendiente','на проверке'],s_approved:['approved','aprobado','одобрен']
@@ -106,5 +119,14 @@
     bar.append(el('span',{textContent:L('demoBar')}),nav,share,reset);
     document.querySelector('header')?.after(bar);
   }
-  root.Cabinet={BOX,BASE,L,add,setLang,lang:()=>lang,LANGS,api,signIn,signOut,session,config,fmtTime,fmtDate,fmtDateTime,madridHour,dayParam,el,ApiError,store};
+  // One rendering of the delay decision for every app that shows a receipt.
+  function delayLines(receipt){
+    const d=receipt&&receipt.delay;
+    if(!d)return [];
+    const out=[d.extraMinutes<0?L('d_noLoadEnd'):L('d_extra',d.extraMinutes)];
+    out.push(d.status==='confirmed'?(d.points?L('d_confirmed',d.points):L('d_confirmedZero')):d.status==='excused'?L('d_excused',L('r_'+d.reason)):L('d_review'));
+    if(d.dispute)out.push(L('d_dispute',d.dispute));
+    return out;
+  }
+  root.Cabinet={delayLines,BOX,BASE,L,add,setLang,lang:()=>lang,LANGS,api,signIn,signOut,session,config,fmtTime,fmtDate,fmtDateTime,madridHour,dayParam,el,ApiError,store};
 })(globalThis);

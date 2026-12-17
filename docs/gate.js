@@ -100,7 +100,7 @@
       const r=visit.receipt;
       body.push(el('div',{className:'card'},[el('strong',{textContent:L('receipt')+' · '+visit.id}),
         dl([['inAt',C.fmtTime(r.in)],['outAt',C.fmtTime(r.out)],['minutes',`${r.minutes} ${L('min')}`],['allowed',`${r.allowedMinutes} ${L('min')}`],
-          ['onTime',L(r.onTime?'yes':'no')],['overstay',r.overstayMinutes?`${r.overstayMinutes} ${L('min')} · +€${r.surchargeEUR} · ${L('bonusLost')}`:L('no')],['name',r.driver]])]));
+          ['onTime',L(r.onTime?'yes':'no')],['name',r.driver]]),...C.delayLines(r).map(t=>el('p',{className:'fine',textContent:t}))]));
     }
     if(decision==='EARLY'&&parking){
       // Early trucks wait at the external parking and are called in; they do not queue on the access road.

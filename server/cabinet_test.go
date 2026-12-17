@@ -337,6 +337,11 @@ func TestCabinetOverstayInspectionAndCallIn(t *testing.T) {
 	if code, _, _ := c.call("POST", "/api/cab/visits/"+b["id"].(string)+"/callin", ebreCode, nil); code != 409 {
 		t.Fatalf("carrier call-in: %d", code)
 	}
+	for _, step := range []string{"reserve", "arrive"} {
+		if code, out, _ := c.call("POST", "/api/cab/parking/"+b["id"].(string), ebreCode, map[string]any{"action": step}); code != 200 {
+			t.Fatalf("parking %s: %d %v", step, code, out)
+		}
+	}
 	if code, _, _ := c.call("POST", "/api/cab/visits/"+b["id"].(string)+"/callin", dispatchCode, nil); code != 200 {
 		t.Fatalf("call-in: %d", code)
 	}
@@ -352,11 +357,11 @@ func TestCabinetOverstayInspectionAndCallIn(t *testing.T) {
 	now = now.Add(150 * time.Minute)
 	_, g, _ = c.call("POST", "/api/cab/gate", gateCode, map[string]any{"plate": "7777OIL", "direction": "out"})
 	rc := g["visit"].(map[string]any)["receipt"].(map[string]any)
-	if rc["overstayMinutes"].(float64) != 30 || rc["surchargeEUR"].(float64) != 2*overstayFee || rc["bonusLost"] != true {
+	if _, fee := rc["surchargeEUR"]; fee || rc["overstayMinutes"].(float64) != 30 || rc["bonusLost"] == true || rc["delay"].(map[string]any)["status"] != "review" {
 		t.Fatalf("overstay receipt: %v", rc)
 	}
 	_, _, ratings := c.call("GET", "/api/cab/ratings", ebreCode, nil)
-	if !strings.Contains(string(ratings), "1 overstays") || strings.Contains(string(ratings), `"carrier":"agri"`) {
+	if strings.Contains(string(ratings), "overstays") || strings.Contains(string(ratings), `"carrier":"agri"`) {
 		t.Fatalf("ratings: %s", ratings)
 	}
 	// Inspection probability grows with risk and stays within its bounds.

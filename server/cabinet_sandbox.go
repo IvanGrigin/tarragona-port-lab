@@ -69,6 +69,7 @@ func (d *demoRouter) box(id string) (*demoBox, error) {
 		return nil, err
 	}
 	cab.sandbox = true
+	cab.seedSandboxExtras()
 	b := &demoBox{cab: cab, mux: http.NewServeMux(), used: now}
 	cab.routes(b.mux)
 	d.boxes[id] = b
