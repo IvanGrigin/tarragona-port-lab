@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -69,6 +70,8 @@ type Driver struct {
 	LicenceExp time.Time `json:"licenceExpiry"`
 	Lang       string    `json:"lang"`
 	Approved   bool      `json:"approved"`
+	Strikes    int       `json:"strikes"`
+	Blocked    bool      `json:"blocked"`
 	Status     string    `json:"status"`
 	Problems   []string  `json:"problems"`
 }
@@ -93,6 +96,31 @@ type Receipt struct {
 	Minutes    int       `json:"minutes"`
 	OnTime     bool      `json:"onTime"`
 	DriverName string    `json:"driver"`
+	Allowed    int       `json:"allowedMinutes"`
+	Overstay   int       `json:"overstayMinutes"`
+	Surcharge  int       `json:"surchargeEUR"`
+	BonusLost  bool      `json:"bonusLost"`
+}
+
+// Allowed stay inside the port per cargo class, in minutes (assumption until the Port Authority sets it).
+var allowedStay = map[string]int{"standard": 60, "grain": 90, "meal": 90, "oil": 120, "chilled": 60, "inspection": 150, "urgent": 45}
+
+// Overstay surcharge per started 15 minutes, euros (demo value; the tariff belongs to the Port Authority).
+const overstayFee = 10
+
+// External waiting area outside the gate, where early trucks wait to be called in (location given by the team).
+var callInParking = map[string]any{"name": "Truck parking · Pol. Ind. Francolí (READY Tarragona area)", "distanceKm": 0.5,
+	"lat": 41.1205, "lon": 1.2310, "note": "approximate"}
+
+type Incident struct {
+	ID      int       `json:"id"`
+	At      time.Time `json:"at"`
+	Kind    string    `json:"kind"`
+	Visit   string    `json:"visit"`
+	Carrier string    `json:"carrier"`
+	Driver  string    `json:"driver"`
+	Vehicle string    `json:"vehicle"`
+	Detail  string    `json:"detail"`
 }
 
 // Assumed trucks per hour per terminal when the dispatcher has not set a value.
@@ -105,26 +133,29 @@ type Change struct {
 }
 
 type Visit struct {
-	ID       string    `json:"id"`
-	Carrier  string    `json:"carrier"`
-	Plate    string    `json:"plate"`
-	Trailer  string    `json:"trailer"`
-	Cargo    string    `json:"cargo"`
-	Body     string    `json:"body"`
-	Terminal string    `json:"terminal"`
-	From     time.Time `json:"from"`
-	To       time.Time `json:"to"`
-	SEA      string    `json:"sea"`
-	Driver   string    `json:"driver"`
-	Vehicle  string    `json:"vehicle"`
-	InAt     time.Time `json:"inAt,omitempty"`
-	Receipt  *Receipt  `json:"receipt,omitempty"`
-	Status   string    `json:"status"`
-	Late     bool      `json:"late,omitempty"`
-	Pass     string    `json:"pass,omitempty"`
-	Check    string    `json:"check,omitempty"`
-	Demo     bool      `json:"demo,omitempty"`
-	History  []Change  `json:"history"`
+	ID        string    `json:"id"`
+	Carrier   string    `json:"carrier"`
+	Plate     string    `json:"plate"`
+	Trailer   string    `json:"trailer"`
+	Cargo     string    `json:"cargo"`
+	Body      string    `json:"body"`
+	Terminal  string    `json:"terminal"`
+	From      time.Time `json:"from"`
+	To        time.Time `json:"to"`
+	SEA       string    `json:"sea"`
+	Driver    string    `json:"driver"`
+	Vehicle   string    `json:"vehicle"`
+	InAt      time.Time `json:"inAt,omitempty"`
+	StayUntil time.Time `json:"stayUntil,omitempty"`
+	Inspect   bool      `json:"inspect,omitempty"`
+	InspectP  float64   `json:"inspectProbability,omitempty"`
+	Receipt   *Receipt  `json:"receipt,omitempty"`
+	Status    string    `json:"status"`
+	Late      bool      `json:"late,omitempty"`
+	Pass      string    `json:"pass,omitempty"`
+	Check     string    `json:"check,omitempty"`
+	Demo      bool      `json:"demo,omitempty"`
+	History   []Change  `json:"history"`
 }
 
 type GateEvent struct {
@@ -155,6 +186,7 @@ type cabState struct {
 	Drivers   []*Driver      `json:"drivers"`
 	Vehicles  []*Vehicle     `json:"vehicles"`
 	Salt      string         `json:"salt"`
+	Incidents []Incident     `json:"incidents"`
 }
 
 type role struct {
@@ -436,6 +468,101 @@ func (c *cabinet) prune(now time.Time) {
 	}
 }
 
+// incident records a misuse; per the SIT/SAP regulation (p. 4) the third one blocks the driver.
+func (c *cabinet) incident(v *Visit, kind, detail string, now time.Time) {
+	c.st.Incidents = append(c.st.Incidents, Incident{ID: len(c.st.Incidents) + 1, At: now, Kind: kind, Visit: v.ID, Carrier: v.Carrier, Driver: v.Driver, Vehicle: v.Vehicle, Detail: detail})
+	if len(c.st.Incidents) > 20000 {
+		c.st.Incidents = c.st.Incidents[len(c.st.Incidents)-20000:]
+	}
+	if d := c.driver(v.Driver, v.Carrier); d != nil {
+		d.Strikes++
+		if d.Strikes >= 3 {
+			d.Blocked = true
+		}
+	}
+	v.History = append(v.History, Change{now, "gate", "incident: " + kind})
+}
+
+type risk struct {
+	Risk    int      `json:"risk"`
+	Reasons []string `json:"reasons"`
+}
+
+// riskOf scores a driver, vehicle or company from its own history (0 = no concern, 100 = highest).
+// Weights are stated assumptions: incident 30, no-show 15, late 10, overstay 8, new entity 15, on-time visit −2.
+func (c *cabinet) riskOf(match func(v *Visit) bool, incidents func(i Incident) bool) risk {
+	var late, noshow, over, done, ontime, inc int
+	for _, v := range c.st.Visits {
+		if !match(v) {
+			continue
+		}
+		switch {
+		case v.Status == "noshow":
+			noshow++
+		case v.Status == "in" || v.Status == "out":
+			done++
+			if v.Late {
+				late++
+			} else {
+				ontime++
+			}
+			if v.Receipt != nil && v.Receipt.Overstay > 0 {
+				over++
+			}
+		}
+	}
+	for _, i := range c.st.Incidents {
+		if incidents(i) {
+			inc++
+		}
+	}
+	score := 30*inc + 15*noshow + 10*late + 8*over - 2*ontime
+	r := risk{}
+	add := func(n int, what string) {
+		if n > 0 {
+			r.Reasons = append(r.Reasons, fmt.Sprintf("%d %s", n, what))
+		}
+	}
+	add(inc, "incidents")
+	add(noshow, "no-shows")
+	add(late, "late arrivals")
+	add(over, "overstays")
+	if done < 3 {
+		score += 15
+		r.Reasons = append(r.Reasons, "new or few visits")
+	}
+	r.Risk = max(0, min(100, score))
+	return r
+}
+
+func (c *cabinet) visitRisk(v *Visit) (int, []string) {
+	d := c.riskOf(func(x *Visit) bool { return x.Driver == v.Driver }, func(i Incident) bool { return i.Driver == v.Driver })
+	t := c.riskOf(func(x *Visit) bool { return x.Vehicle == v.Vehicle }, func(i Incident) bool { return i.Vehicle == v.Vehicle })
+	o := c.riskOf(func(x *Visit) bool { return x.Carrier == v.Carrier }, func(i Incident) bool { return i.Carrier == v.Carrier })
+	worst := max(d.Risk, t.Risk, o.Risk)
+	var reasons []string
+	for _, part := range []struct {
+		who string
+		r   risk
+	}{{"driver", d}, {"vehicle", t}, {"company", o}} {
+		if len(part.r.Reasons) > 0 {
+			reasons = append(reasons, fmt.Sprintf("%s %d: %s", part.who, part.r.Risk, strings.Join(part.r.Reasons, ", ")))
+		}
+	}
+	return worst, reasons
+}
+
+// drawInspection: base 3 % plus up to 50 % from risk, capped at 60 %, drawn with crypto/rand so nobody can predict it.
+func drawInspection(riskScore int) (bool, float64) {
+	p := min(0.6, 0.03+0.5*float64(riskScore)/100)
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return true, p
+	}
+	u := float64(binary.BigEndian.Uint64(b[:])>>11) / (1 << 53)
+	return u < p, p
+}
+
 // reviewStatus: automatic document problems reject; otherwise the port must approve before the first booking.
 func reviewStatus(problems []string, approved bool) string {
 	switch {
@@ -624,7 +751,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		})
 	}
 	preflight := func(w http.ResponseWriter, r *http.Request) { c.cors(w, r); w.WriteHeader(http.StatusNoContent) }
-	for _, p := range []string{"/api/cab/me", "/api/cab/visits", "/api/cab/visits/{id}/{action}", "/api/cab/gate", "/api/cab/events", "/api/cab/load", "/api/cab/capacity", "/api/cab/messages", "/api/cab/reset", "/api/cab/register", "/api/cab/register/{kind}", "/api/cab/stats"} {
+	for _, p := range []string{"/api/cab/me", "/api/cab/visits", "/api/cab/visits/{id}/{action}", "/api/cab/gate", "/api/cab/events", "/api/cab/load", "/api/cab/capacity", "/api/cab/messages", "/api/cab/reset", "/api/cab/register", "/api/cab/register/{kind}", "/api/cab/stats", "/api/cab/ratings"} {
 		mux.HandleFunc("OPTIONS "+p, preflight)
 	}
 
@@ -688,6 +815,8 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			fail(w, 409, "company not approved")
 		case drv == nil || drv.Status != "verified":
 			fail(w, 409, "driver documents")
+		case drv.Blocked:
+			fail(w, 409, "driver blocked")
 		case veh == nil || veh.Status != "verified":
 			fail(w, 409, "vehicle documents")
 		case !ok:
@@ -745,6 +874,10 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 				fail(w, 409, "cannot accredit")
 				return false
 			}
+			if d := c.driver(v.Driver, v.Carrier); d != nil && d.Blocked {
+				fail(w, 409, "driver blocked")
+				return false
+			}
 			if err := c.sign(v, now); err != nil {
 				fail(w, 500, "signing failed")
 				return false
@@ -758,6 +891,15 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			}
 			v.Status, v.Pass, v.Check = "cancelled", "", ""
 			v.History = append(v.History, Change{now, by, strings.TrimSpace("cancelled " + note)})
+		case "callin":
+			// The truck waits at the external parking; the dispatcher calls it in when the terminal is ready.
+			if who.Kind != "dispatcher" || v.Status != "accredited" {
+				fail(w, 409, "cannot call in")
+				return false
+			}
+			v.History = append(v.History, Change{now, "dispatcher", "called in from the external parking"})
+			c.st.Messages = append(c.st.Messages, CabMessage{ID: len(c.st.Messages) + 1, At: now, To: v.Carrier,
+				Text: fmt.Sprintf("%s %s: come to the gate now (called in from the Francolí parking).", v.ID, v.Plate)})
 		case "move":
 			hour := in.From.UTC()
 			if who.Kind != "dispatcher" || !(v.Status == "booked" || v.Status == "accredited") || !hour.Equal(hour.Truncate(time.Hour)) || hour.Before(now.Truncate(time.Hour)) {
@@ -792,6 +934,8 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			Plate     string `json:"plate"`
 			Token     string `json:"token"`
 			Direction string `json:"direction"`
+			DocLast4  string `json:"docLast4"`
+			Trailer   string `json:"trailer"`
 		}
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&in) != nil || (in.Direction != "in" && in.Direction != "out") {
 			fail(w, 400, "invalid body")
@@ -810,6 +954,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			}
 		}
 		ev := GateEvent{ID: len(c.st.Events) + 1, At: now, Plate: plate, Direction: in.Direction}
+		extra := map[string]any{}
 		decide := func(v *Visit, decision string, minutes int) bool {
 			ev.Decision, ev.Minutes = decision, minutes
 			if v != nil {
@@ -820,6 +965,9 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 				c.st.Events = c.st.Events[len(c.st.Events)-20000:]
 			}
 			resp := map[string]any{"decision": decision, "minutes": minutes, "visit": v, "event": ev}
+			for k, x := range extra {
+				resp[k] = x
+			}
 			if v != nil {
 				// The gate officer compares this with the driver's document instead of face recognition (GDPR, biometrics).
 				if d := c.driver(v.Driver, v.Carrier); d != nil {
@@ -836,7 +984,12 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			for _, v := range cands {
 				if v.Status == "in" {
 					v.Status = "out"
-					rc := &Receipt{In: v.InAt, Out: now, Minutes: int(now.Sub(v.InAt) / time.Minute), OnTime: !v.Late}
+					rc := &Receipt{In: v.InAt, Out: now, Minutes: int(now.Sub(v.InAt) / time.Minute), OnTime: !v.Late, Allowed: allowedStay[v.Cargo]}
+					if rc.Minutes > rc.Allowed {
+						rc.Overstay = rc.Minutes - rc.Allowed
+						rc.Surcharge = overstayFee * ((rc.Overstay + 14) / 15)
+						rc.BonusLost = true
+					}
 					if d := c.driver(v.Driver, v.Carrier); d != nil {
 						rc.DriverName = d.Name
 					}
@@ -849,6 +1002,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		}
 		// Prefer an active booking, then the window nearest to now.
 		if token != "" && len(cands) > 0 && cands[0].Plate != plate {
+			c.incident(cands[0], "pass_used_on_other_plate", plate, now)
 			return decide(cands[0], "WRONG_PLATE", 0)
 		}
 		var best *Visit
@@ -875,14 +1029,46 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		case best.Status == "booked":
 			return decide(best, "NOT_ACCREDITED", 0)
 		case now.Before(best.From.Add(-slotGrace)):
+			extra["parking"] = callInParking
 			return decide(best, "EARLY", int(best.From.Add(-slotGrace).Sub(now)/time.Minute)+1)
 		case now.After(best.To.Add(slotGrace)):
 			return decide(best, "LATE", int(now.Sub(best.To)/time.Minute))
 		}
+		drv := c.driver(best.Driver, best.Carrier)
+		if drv != nil && drv.Blocked {
+			return decide(best, "BLOCKED", 0)
+		}
+		// Identity binding: the officer types what the document and the trailer plate show; nothing is recorded until they match.
+		doc, trailer := normPlate(in.DocLast4), normPlate(in.Trailer)
+		if doc == "" || (best.Trailer != "" && trailer == "") {
+			extra["needs"] = []string{"docLast4", "trailer"}
+			ev.Decision = "CHECK_DOCUMENT"
+			resp := map[string]any{"decision": "CHECK_DOCUMENT", "visit": best, "needs": extra["needs"]}
+			if drv != nil {
+				resp["driver"] = map[string]string{"name": drv.Name, "docType": drv.DocType, "licence": drv.Licence}
+			}
+			if co := c.company(best.Carrier); co != nil {
+				resp["company"] = co.Name
+			}
+			writeJSON(w, 200, resp)
+			return false
+		}
+		if drv == nil || doc != drv.DocLast4 {
+			c.incident(best, "wrong_driver", doc, now)
+			return decide(best, "WRONG_DRIVER", 0)
+		}
+		if best.Trailer != "" && trailer != best.Trailer {
+			c.incident(best, "wrong_trailer", trailer, now)
+			return decide(best, "WRONG_TRAILER", 0)
+		}
+		score, reasons := c.visitRisk(best)
+		best.Inspect, best.InspectP = drawInspection(score)
+		extra["risk"], extra["riskReasons"], extra["inspect"], extra["inspectProbability"] = score, reasons, best.Inspect, best.InspectP
 		best.Status = "in"
 		best.InAt = now
+		best.StayUntil = now.Add(time.Duration(allowedStay[best.Cargo]) * time.Minute)
 		best.Late = now.After(best.To)
-		best.History = append(best.History, Change{now, "gate", "entry"})
+		best.History = append(best.History, Change{now, "gate", fmt.Sprintf("entry · inspection %v (p=%.2f)", best.Inspect, best.InspectP)})
 		return decide(best, "ADMIT", 0)
 	})
 
@@ -1163,6 +1349,9 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			NoShow    int     `json:"noShow"`
 			Cancelled int     `json:"cancelled"`
 			Turnround float64 `json:"turnroundMinutes"`
+			Overstays int     `json:"overstays"`
+			Surcharge int     `json:"surchargeEUR"`
+			Risk      int     `json:"risk"`
 		}
 		byCarrier := map[string]*row{}
 		turns := map[string]int{}
@@ -1189,6 +1378,10 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			if v.Receipt != nil {
 				x.Turnround += float64(v.Receipt.Minutes)
 				turns[v.Carrier]++
+				if v.Receipt.Overstay > 0 {
+					x.Overstays++
+					x.Surcharge += v.Receipt.Surcharge
+				}
 			}
 		}
 		out := []*row{}
@@ -1196,6 +1389,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			if turns[k] > 0 {
 				x.Turnround /= float64(turns[k])
 			}
+			x.Risk = c.riskOf(func(v *Visit) bool { return v.Carrier == k }, func(i Incident) bool { return i.Carrier == k }).Risk
 			out = append(out, x)
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i].Carrier < out[j].Carrier })
@@ -1203,10 +1397,46 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		return false
 	})
 
+	// Ratings behind the random inspection draw: drivers, vehicles and companies with reasons.
+	handle("GET /api/cab/ratings", "carrier dispatcher", func(w http.ResponseWriter, _ *http.Request, who role, _ time.Time) bool {
+		type row struct {
+			Kind    string   `json:"kind"`
+			ID      string   `json:"id"`
+			Label   string   `json:"label"`
+			Carrier string   `json:"carrier"`
+			Risk    int      `json:"risk"`
+			Reasons []string `json:"reasons"`
+			Blocked bool     `json:"blocked,omitempty"`
+		}
+		out := []row{}
+		mine := func(carrier string) bool { return who.Kind == "dispatcher" || carrier == who.Carrier }
+		for _, co := range c.st.Companies {
+			if mine(co.ID) {
+				r := c.riskOf(func(v *Visit) bool { return v.Carrier == co.ID }, func(i Incident) bool { return i.Carrier == co.ID })
+				out = append(out, row{"company", co.ID, co.Name, co.ID, r.Risk, r.Reasons, false})
+			}
+		}
+		for _, d := range c.st.Drivers {
+			if mine(d.Carrier) {
+				r := c.riskOf(func(v *Visit) bool { return v.Driver == d.ID }, func(i Incident) bool { return i.Driver == d.ID })
+				out = append(out, row{"driver", d.ID, d.Name, d.Carrier, r.Risk, r.Reasons, d.Blocked})
+			}
+		}
+		for _, t := range c.st.Vehicles {
+			if mine(t.Carrier) {
+				r := c.riskOf(func(v *Visit) bool { return v.Vehicle == t.ID }, func(i Incident) bool { return i.Vehicle == t.ID })
+				out = append(out, row{"vehicle", t.ID, t.Plate, t.Carrier, r.Risk, r.Reasons, false})
+			}
+		}
+		sort.Slice(out, func(i, j int) bool { return out[i].Risk > out[j].Risk })
+		writeJSON(w, 200, out)
+		return false
+	})
+
 	// The dispatcher can restore the synthetic demo day before a presentation.
 	handle("POST /api/cab/reset", "dispatcher", func(w http.ResponseWriter, _ *http.Request, _ role, _ time.Time) bool {
 		c.st.Visits, c.st.Events, c.st.Messages, c.st.Capacity, c.st.Seq = nil, nil, nil, map[string]int{}, 0
-		c.st.Companies, c.st.Drivers, c.st.Vehicles = nil, nil, nil
+		c.st.Companies, c.st.Drivers, c.st.Vehicles, c.st.Incidents = nil, nil, nil, nil
 		c.seed()
 		writeJSON(w, 200, map[string]int{"visits": len(c.st.Visits)})
 		return true

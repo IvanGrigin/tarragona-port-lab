@@ -144,7 +144,7 @@ func TestCabinetRolesBookingGateAndExport(t *testing.T) {
 	if v["status"] != "accredited" || len(v["check"].(string)) != 6 {
 		t.Fatalf("accredit: %v", v)
 	}
-	if _, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"plate": "1234 abc", "direction": "in"}); g["decision"] != "EARLY" || g["minutes"].(float64) < 20 {
+	if _, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"plate": "1234 abc", "direction": "in"}); g["decision"] != "EARLY" || g["minutes"].(float64) < 20 || g["parking"] == nil {
 		t.Fatalf("early: %v %v", g["decision"], g["minutes"])
 	}
 	now = hour.Add(10 * time.Minute)
@@ -154,9 +154,33 @@ func TestCabinetRolesBookingGateAndExport(t *testing.T) {
 	if _, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"token": pass, "plate": "9999ZZZ", "direction": "in"}); g["decision"] != "WRONG_PLATE" {
 		t.Fatalf("shared pass on another truck: %v", g["decision"])
 	}
-	if _, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"token": pass, "plate": "1234ABC", "direction": "in"}); g["decision"] != "ADMIT" ||
-		g["driver"].(map[string]any)["docLast4"] != "678Z" || g["company"] != "Transports Ebre SL (demo)" {
-		t.Fatalf("admit: %v %v %v", g["decision"], g["driver"], g["company"])
+	// Two steps: the server first asks for the document, and never reveals its last characters before the officer types them.
+	_, chk, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"token": pass, "plate": "1234ABC", "direction": "in"})
+	if chk["decision"] != "CHECK_DOCUMENT" || chk["company"] != "Transports Ebre SL (demo)" || strings.Contains(fmtJSON(chk["driver"]), "678Z") {
+		t.Fatalf("check document: %v", chk)
+	}
+	if _, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"token": pass, "plate": "1234ABC", "direction": "in", "docLast4": "0000", "trailer": "R77"}); g["decision"] != "WRONG_DRIVER" {
+		t.Fatalf("someone else at the wheel: %v", g["decision"])
+	}
+	if _, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"token": pass, "plate": "1234ABC", "direction": "in", "docLast4": "678z", "trailer": "R99"}); g["decision"] != "WRONG_TRAILER" {
+		t.Fatalf("other trailer: %v", g["decision"])
+	}
+	_, reg, _ := c.call("GET", "/api/cab/register", dispatchCode, nil)
+	if !strings.Contains(fmtJSON(reg["drivers"]), `"blocked":true`) {
+		t.Fatal("third misuse (wrong plate, wrong driver, wrong trailer) must block the driver")
+	}
+	if _, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"token": pass, "plate": "1234ABC", "direction": "in", "docLast4": "678Z", "trailer": "R77"}); g["decision"] != "BLOCKED" {
+		t.Fatalf("blocked driver: %v", g["decision"])
+	}
+	// The port lifts the block for this test by recording an approval; a real decision would follow the regulation.
+	for _, d := range cab.st.Drivers {
+		if d.ID == drv["id"] {
+			d.Blocked, d.Strikes = false, 0
+		}
+	}
+	_, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"token": pass, "plate": "1234ABC", "direction": "in", "docLast4": "678Z", "trailer": "R77"})
+	if g["decision"] != "ADMIT" || g["inspectProbability"].(float64) < 0.03 || g["risk"].(float64) < 15 {
+		t.Fatalf("admit: %v", g)
 	}
 	if _, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"plate": "1234ABC", "direction": "in"}); g["decision"] != "ALREADY_INSIDE" {
 		t.Fatalf("again: %v", g["decision"])
@@ -289,6 +313,51 @@ func TestCabinetBruteForceAndProxyTrust(t *testing.T) {
 	proxied.Header.Set("X-Real-IP", "198.51.100.1")
 	if clientIP(direct) != "203.0.113.9" || clientIP(proxied) != "198.51.100.1" {
 		t.Fatalf("proxy trust: %s %s", clientIP(direct), clientIP(proxied))
+	}
+}
+
+func TestCabinetOverstayInspectionAndCallIn(t *testing.T) {
+	now := time.Date(2026, 12, 17, 9, 50, 0, 0, time.UTC)
+	c, cab, _ := newTestCabinet(t, &now)
+	hour := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	exp := hour.AddDate(1, 0, 0)
+	_, d, _ := c.call("POST", "/api/cab/register/driver", ebreCode, map[string]any{"name": "Pau S.", "docType": "DNI", "docNumber": "11111111H", "licence": "CE", "licenceExpiry": exp})
+	_, v, _ := c.call("POST", "/api/cab/register/vehicle", ebreCode, map[string]any{"plate": "7777OIL", "trailer": "T1", "body": "tanker", "itvExpiry": exp, "insuranceExpiry": exp})
+	c.call("POST", "/api/cab/register/approve", dispatchCode, map[string]any{"driver": d["id"], "status": "approved"})
+	c.call("POST", "/api/cab/register/approve", dispatchCode, map[string]any{"vehicle": v["id"], "status": "approved"})
+	_, b, _ := c.call("POST", "/api/cab/visits", ebreCode, map[string]any{"driver": d["id"], "vehicle": v["id"], "cargo": "oil", "terminal": "central", "from": hour})
+	_, b, _ = c.call("POST", "/api/cab/visits/"+b["id"].(string)+"/accredit", ebreCode, map[string]any{"induction": true})
+	if code, _, _ := c.call("POST", "/api/cab/visits/"+b["id"].(string)+"/callin", ebreCode, nil); code != 409 {
+		t.Fatalf("carrier call-in: %d", code)
+	}
+	if code, _, _ := c.call("POST", "/api/cab/visits/"+b["id"].(string)+"/callin", dispatchCode, nil); code != 200 {
+		t.Fatalf("call-in: %d", code)
+	}
+	_, _, msgs := c.call("GET", "/api/cab/messages", ebreCode, nil)
+	if !strings.Contains(string(msgs), "come to the gate now") {
+		t.Fatalf("call-in message: %s", msgs)
+	}
+	_, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"plate": "7777OIL", "direction": "in", "docLast4": "111H", "trailer": "T1"})
+	if g["decision"] != "ADMIT" {
+		t.Fatalf("admit: %v", g)
+	}
+	// Vegetable oil may stay 120 minutes; leaving after 150 is 30 minutes over: two started quarters, bonus lost.
+	now = now.Add(150 * time.Minute)
+	_, g, _ = c.call("POST", "/api/cab/gate", gateCode, map[string]any{"plate": "7777OIL", "direction": "out"})
+	rc := g["visit"].(map[string]any)["receipt"].(map[string]any)
+	if rc["overstayMinutes"].(float64) != 30 || rc["surchargeEUR"].(float64) != 2*overstayFee || rc["bonusLost"] != true {
+		t.Fatalf("overstay receipt: %v", rc)
+	}
+	_, _, ratings := c.call("GET", "/api/cab/ratings", ebreCode, nil)
+	if !strings.Contains(string(ratings), "1 overstays") || strings.Contains(string(ratings), `"carrier":"agri"`) {
+		t.Fatalf("ratings: %s", ratings)
+	}
+	// Inspection probability grows with risk and stays within its bounds.
+	low, _ := cab.visitRisk(&Visit{})
+	_, pLow := drawInspection(0)
+	_, pHigh := drawInspection(100)
+	if pLow != 0.03 || pHigh != 0.53 || low < 0 {
+		t.Fatalf("inspection probability: %v %v", pLow, pHigh)
 	}
 }
 

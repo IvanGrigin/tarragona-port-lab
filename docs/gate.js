@@ -38,6 +38,21 @@
     h_NOT_INSIDE:['No entry registered for this plate.','No consta entrada para esta matrícula.','Въезд для этого номера не зарегистрирован.'],
     h_OFFLINE:['Verified on this device. Register the passage in the system when the connection is back.','Comprobado en este dispositivo. Registra el paso en el sistema cuando vuelva la conexión.','Проверено на этом устройстве. Зарегистрируйте проезд в системе, когда появится связь.'],
     driverCard:['Driver card · compare with the document','Ficha del conductor · comparar con el documento','Карточка водителя · сверить с документом'],
+    v_CHECK_DOCUMENT:['Check the document','Comprobar el documento','Сверьте документ'],v_WRONG_DRIVER:['Wrong driver','Conductor no coincide','Не тот водитель'],
+    v_WRONG_TRAILER:['Wrong trailer','Remolque no coincide','Не тот прицеп'],v_BLOCKED:['Driver blocked','Conductor bloqueado','Водитель заблокирован'],
+    h_WRONG_DRIVER:['The document does not match the registered driver. Do not open; the incident is recorded.','El documento no coincide con el conductor registrado. No abrir; incidencia registrada.','Документ не совпадает с зарегистрированным водителем. Не открывать, инцидент записан.'],
+    h_WRONG_TRAILER:['The trailer is not the one booked. Do not open; the incident is recorded.','El remolque no es el reservado. No abrir; incidencia registrada.','Прицеп не тот, что в брони. Не открывать, инцидент записан.'],
+    h_BLOCKED:['Third misuse under the SIT/SAP rules: entry refused, call the accreditation centre.','Tercer uso indebido según el reglamento SIT/SAP: acceso denegado, avisar al centro de acreditaciones.','Третье нарушение по регламенту SIT/SAP: въезд запрещён, вызвать центр аккредитации.'],
+    typeDoc:['Last 4 characters of the document shown','Últimos 4 caracteres del documento','Последние 4 символа документа'],
+    typeTrailer:['Trailer plate read','Matrícula del remolque','Номер прицепа'],confirmEntry:['Confirm entry','Confirmar entrada','Подтвердить въезд'],
+    allowed:['Allowed stay','Estancia permitida','Норма пребывания'],overstay:['Overstay','Exceso de estancia','Превышение'],
+    bonusLost:['punctuality bonus lost','bonificación perdida','бонус за пунктуальность снят'],
+    parkingTitle:['Wait at the external parking','Esperar en el aparcamiento exterior','Ожидание на внешней парковке'],
+    parkingText:['{0}. The truck is called in when the terminal is ready; it does not queue on the access road.','{0}. Se llama al camión cuando la terminal está lista; no hace cola en el acceso.','{0}. Машину вызовут, когда терминал будет готов; в очереди на подъезде она не стоит.'],
+    directions:['Directions','Cómo llegar','Как проехать'],
+    inspectYes:['Selected for inspection: drive to the inspection post','Seleccionado para inspección: ir al puesto de inspección','Выбран для досмотра: проехать на пост досмотра'],
+    inspectNo:['No inspection this time','Sin inspección esta vez','Досмотр не назначен'],
+    inspectWhy:['Random draw with probability {0}% from risk {1}/100 ({2}).','Sorteo aleatorio con probabilidad {0}% según riesgo {1}/100 ({2}).','Случайный выбор с вероятностью {0}% по риску {1}/100 ({2}).'],
     docMatches:['Document matches · open barrier','El documento coincide · abrir barrera','Документ совпадает · открыть шлагбаум'],
     docNoMatch:['Document does not match','El documento no coincide','Документ не совпадает'],
     mismatch:['Keep the barrier closed, keep the driver at the gate and call the Port Police and the dispatcher. The entry has already been recorded by the system; the dispatcher must correct it.','Mantén la barrera cerrada, retén al conductor y avisa a la Policía Portuaria y al despachador. El sistema ya registró la entrada; el despachador debe corregirla.','Шлагбаум не открывать, водителя задержать у КПП, вызвать полицию порта и диспетчера. Въезд уже записан системой, диспетчер должен его исправить.'],
@@ -55,12 +70,13 @@
     document.title='Tarragona Port Lab | '+L('title');
     $('plate').placeholder='1234 ABC';
   }
-  const tone=d=>d==='ADMIT'||d==='EXIT'||d==='OFFLINE_VALID'?'ok':d==='EARLY'||d==='LATE'||d==='ALREADY_INSIDE'?'warn':'no';
+  const tone=d=>d==='ADMIT'||d==='EXIT'||d==='OFFLINE_VALID'?'ok':d==='EARLY'||d==='LATE'||d==='ALREADY_INSIDE'||d==='CHECK_DOCUMENT'?'warn':'no';
+  let lastQuery=null;
   const windowText=v=>`${C.fmtTime(v.from)}–${C.fmtTime(v.to)}`;
   const dl=pairs=>el('dl',{},pairs.filter(([,v])=>v!=null&&v!=='').flatMap(([k,v])=>[el('dt',{textContent:L(k)}),el('dd',{textContent:v})]));
 
   function closeVerdict(){$('verdict').hidden=true;$('plate').value='';$('token').value='';$('plate').focus();refresh();}
-  function showVerdict(decision,{visit,driver,company,minutes,payload}={}){
+  function showVerdict(decision,{visit,driver,company,minutes,payload,inspect,inspectProbability,risk,riskReasons,parking}={}){
     const v=$('verdict');v.className='verdict '+tone(decision);
     // Unknown server codes are shown as they are, in red.
     const title=L('v_'+decision);
@@ -71,23 +87,39 @@
     if(visit)body.push(dl([['company',company],['cargo',L('c_'+visit.cargo)],['terminal',L('t_'+visit.terminal)],['window',windowText(visit)]]));
     else if(payload)body.push(dl([['terminal',L('t_'+payload.terminal)],['window',`${C.fmtTime(payload.from)}–${C.fmtTime(payload.to)}`]]));
     const hint={EARLY:'h_EARLY',LATE:'h_LATE',NOT_ACCREDITED:'h_NOT_ACCREDITED',NOT_FOUND:'h_NOT_FOUND',ALREADY_INSIDE:'h_ALREADY_INSIDE',
-      NO_ACTIVE_BOOKING:'h_NO_ACTIVE_BOOKING',NOT_INSIDE:'h_NOT_INSIDE',WRONG_PLATE:'h_WRONG_PLATE',OFFLINE_VALID:'h_OFFLINE'}[decision];
+      NO_ACTIVE_BOOKING:'h_NO_ACTIVE_BOOKING',NOT_INSIDE:'h_NOT_INSIDE',WRONG_PLATE:'h_WRONG_PLATE',OFFLINE_VALID:'h_OFFLINE',
+      WRONG_DRIVER:'h_WRONG_DRIVER',WRONG_TRAILER:'h_WRONG_TRAILER',BLOCKED:'h_BLOCKED'}[decision];
     if(hint)body.push(el('p',{textContent:L(hint,String(Math.max(0,minutes||0)))}));
     if(decision==='EXIT'&&visit?.receipt){
       const r=visit.receipt;
       body.push(el('div',{className:'card'},[el('strong',{textContent:L('receipt')+' · '+visit.id}),
-        dl([['inAt',C.fmtTime(r.in)],['outAt',C.fmtTime(r.out)],['minutes',`${r.minutes} ${L('min')}`],['onTime',L(r.onTime?'yes':'no')],['name',r.driver]])]));
+        dl([['inAt',C.fmtTime(r.in)],['outAt',C.fmtTime(r.out)],['minutes',`${r.minutes} ${L('min')}`],['allowed',`${r.allowedMinutes} ${L('min')}`],
+          ['onTime',L(r.onTime?'yes':'no')],['overstay',r.overstayMinutes?`${r.overstayMinutes} ${L('min')} · +€${r.surchargeEUR} · ${L('bonusLost')}`:L('no')],['name',r.driver]])]));
+    }
+    if(decision==='EARLY'&&parking){
+      // Early trucks wait at the external parking and are called in; they do not queue on the access road.
+      const link=el('a',{href:`https://www.google.com/maps/search/?api=1&query=${parking.lat},${parking.lon}`,target:'_blank',rel:'noopener',textContent:L('directions')});
+      body.push(el('div',{className:'card'},[el('strong',{textContent:L('parkingTitle')}),el('p',{textContent:L('parkingText',parking.name)}),link]));
+    }
+    if(decision==='ADMIT'&&inspect!==undefined){
+      body.push(el('div',{className:'card'},[el('strong',{textContent:L(inspect?'inspectYes':'inspectNo')}),
+        el('p',{className:'fine',textContent:L('inspectWhy',String(Math.round((inspectProbability||0)*100)),String(risk??0),(riskReasons||[]).join('; ')||'—')})]));
     }
     const actions=[];
-    if(decision==='ADMIT'&&driver){
-      body.push(el('div',{className:'card'},[el('strong',{textContent:L('driverCard')}),
-        dl([['name',driver.name],['doc',`${driver.docType} · ${L('last4')}: ${driver.docLast4}`],['licence',driver.licence]])]));
-      const out=el('p',{className:'fine'});
-      const yes=el('button',{type:'button',className:'yes',textContent:L('docMatches')}),no=el('button',{type:'button',textContent:L('docNoMatch')});
-      yes.onclick=()=>{out.textContent=L('opened');yes.disabled=no.disabled=true;actions.at(-1).hidden=false;};
-      no.onclick=()=>{out.textContent=L('mismatch');yes.disabled=no.disabled=true;actions.at(-1).hidden=false;};
-      actions.push(yes,no,out);
-      const next=el('button',{type:'button',textContent:L('next'),hidden:true});next.onclick=closeVerdict;actions.push(next);
+    if(decision==='CHECK_DOCUMENT'){
+      // The server keeps the document's last characters; the officer types what the document and trailer show.
+      if(driver)body.push(el('div',{className:'card'},[el('strong',{textContent:L('driverCard')}),dl([['name',driver.name],['doc',driver.docType],['licence',driver.licence]])]));
+      const doc=el('input',{maxLength:6,autocomplete:'off',className:'plate-input'}),trailer=el('input',{maxLength:12,autocomplete:'off',className:'plate-input'});
+      body.push(el('label',{},[el('span',{textContent:L('typeDoc')}),doc]),el('label',{},[el('span',{textContent:L('typeTrailer')}),trailer]));
+      const go=el('button',{type:'button',className:'yes',textContent:L('confirmEntry')});
+      go.onclick=async()=>{
+        go.disabled=true;
+        try{const r=await C.api(ROLE,'/gate',{method:'POST',body:{...lastQuery,docLast4:doc.value.trim(),trailer:trailer.value.trim()}});showVerdict(r.decision,r);}
+        catch(err){go.disabled=false;$('v-body').append(el('p',{textContent:err.message}));}
+      };
+      const cancel=el('button',{type:'button',textContent:L('next')});cancel.onclick=closeVerdict;
+      actions.push(go,cancel);
+      $('v-body').replaceChildren(...body);$('v-actions').replaceChildren(...actions);v.hidden=false;doc.focus();return;
     }else{
       const next=el('button',{type:'button',className:'yes',textContent:L('next')});next.onclick=closeVerdict;actions.push(next);
     }
@@ -112,7 +144,8 @@
     if(token&&!plate){$('check-state').textContent=L('needPlate');return;}
     $('check').disabled=true;
     try{
-      const r=await C.api(ROLE,'/gate',{method:'POST',body:{plate,token,direction:mode}});
+      lastQuery={plate,token,direction:mode};
+      const r=await C.api(ROLE,'/gate',{method:'POST',body:lastQuery});
       setNet(true);showVerdict(r.decision,r);
     }catch(err){
       if(err.status===0){setNet(false);if(token&&mode==='in')await offlineCheck(token);else $('check-state').textContent=L('offlineMode');}
