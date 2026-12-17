@@ -15,6 +15,7 @@
 .ap .verdict{margin-top:12px;padding:12px;border-radius:6px;border:1px solid var(--line);background:var(--deep)}
 .ap .verdict strong{font-size:1.15rem;display:block;margin-bottom:4px}
 .ap .verdict[data-s=on_time] strong{color:#7fd88f}.ap .verdict[data-s=early] strong{color:#f3d36b}.ap .verdict[data-s=late] strong{color:var(--red)}
+.ap figure{margin:0 0 8px}.ap figure img{width:100%;height:auto;display:block;border-radius:5px}.ap figcaption{font-size:.78rem;margin-top:6px}.ap .dot{display:inline-block;width:18px;height:6px;border-radius:3px;background:var(--c);margin:0 5px 1px 6px}.ap [hidden]{display:none!important}.ap #traffic-btn{margin-top:8px}
 .ap .gm{font:400 12px Roboto,sans-serif;color:#fff}
 @media(max-width:780px){.ap-grid{grid-template-columns:1fr}}
 </style>
@@ -34,7 +35,7 @@
   <h1 data-l="title"></h1>
   <p class="lead" data-l="lead"></p>
   <div class="ap-grid">
-    <section class="panel"><div id="map"></div><p class="fine" data-l="mapnote"></p></section>
+    <section class="panel"><figure id="traffic" hidden><img id="traffic-img" alt=""><figcaption><span class="dot" style="--c:#1e8e3e"></span><span data-l="normal"></span> <span class="dot" style="--c:#f9ab00"></span><span data-l="slow"></span> <span class="dot" style="--c:#d93025"></span><span data-l="jam"></span> · <span id="traffic-time"></span> · <span class="gm">Google Maps</span></figcaption></figure><div id="map"></div><p class="fine" data-l="mapnote" id="mapnote"></p><button type="button" class="primary" id="traffic-btn"></button> <button type="button" id="traffic-hide" data-l="hide" hidden></button><p class="fine" id="traffic-state" aria-live="polite"></p></section>
     <section class="panel">
       <form id="form">
         <label><span data-l="from"></span><select id="from"></select></label>

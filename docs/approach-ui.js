@@ -22,6 +22,13 @@
     on_time:['On time: come in','A tiempo: puede entrar','Вовремя: можно ехать'],
     late:['Late: move to the {next} slot','Llega tarde: pasar a la franja de las {next}','Опаздывает: перенести на слот {next}'],
     detail:['Drive {drive} min · at the gate {gate} · at the terminal {terminal}','Viaje {drive} min · en el control {gate} · en la terminal {terminal}','В пути {drive} мин · на КПП в {gate} · на терминале в {terminal}'],
+    showTraffic:['Show traffic on the map','Ver el tráfico en el mapa','Показать пробки на карте'],
+    refreshTraffic:['Refresh traffic','Actualizar el tráfico','Обновить пробки'],
+    hide:['Back to the route picker','Volver a elegir la ruta','Вернуться к выбору маршрута'],
+    normal:['free','fluido','свободно'],slow:['slow','lento','медленно'],jam:['jam','atasco','пробка'],
+    mapLoading:['Loading the traffic map…','Cargando el mapa de tráfico…','Загружаю карту пробок…'],
+    mapNotEnabled:['The Google key has no access to Maps Static API yet. Enable that API in Google Cloud.','La clave de Google aún no tiene acceso a Maps Static API. Actívala en Google Cloud.','У ключа Google ещё нет доступа к Maps Static API. Включите этот API в Google Cloud.'],
+    mapFailed:['The traffic map is not available right now.','El mapa de tráfico no está disponible ahora.','Карта пробок сейчас недоступна.'],
     shipsTitle:['Do we need ships?','¿Hacen falta los barcos?','Нужны ли суда?'],
     ships1:['Yes, but only as one input. Agri-food truck peaks follow vessel calls: when a grain ship berths at Aragó or Navarra, trucks come to take the cargo, and when it is late the SEA slots behind it have to move.','Sí, pero solo como un dato de entrada. Los picos de camiones agroalimentarios siguen a las escalas: cuando atraca un granelero en Aragó o Navarra llegan los camiones a cargar, y si se retrasa hay que mover las franjas SEA.','Да, но только как один из входов. Пики агрогрузовиков идут за судозаходами: пришёл зерновоз к причалам Aragó или Navarra - едут грузовики за грузом, судно опоздало - нужно двигать слоты SEA.'],
     ships2:['The port already publishes announced calls and vessel positions in its GISWEB service, so tracking ships ourselves is not needed for a pilot. Integration: read the announced berth time, shift the slots of that terminal, notify the trucks already booked. This page does not read ship data yet.','El puerto ya publica las escalas anunciadas y la situación de los barcos en su servicio GISWEB, así que para un piloto no hace falta seguir barcos por nuestra cuenta. Integración: leer la hora de atraque anunciada, mover las franjas de esa terminal y avisar a los camiones ya citados. Esta página aún no lee datos de barcos.','Порт уже публикует объявленные судозаходы и положение судов в своём сервисе GISWEB, поэтому для пилота самим отслеживать суда не надо. Интеграция: читать объявленное время швартовки, сдвигать слоты этого терминала и предупреждать уже записанные грузовики. Эта страница данные о судах пока не читает.'],
@@ -31,7 +38,29 @@
   let lang='en';try{const l=localStorage.getItem('portlab.language.v2');if(langs.includes(l))lang=l;}catch{}
   const L=(k,v={})=>T[k][langs.indexOf(lang)].replace(/\{(\w+)\}/g,(_,x)=>v[x]);
   const API=location.hostname.endsWith('github.io')?'https://148-135-209-108.sslip.io:34171/port-lab/api/approach':'api/approach';
-  let live=null,note='',request=0;
+  let live=null,note='',request=0,traffic=null,trafficNote='',trafficAt=null;
+  function renderTraffic(){
+    $('traffic').hidden=$('traffic-hide').hidden=!traffic;
+    $('map').hidden=$('mapnote').hidden=!!traffic;
+    $('traffic-btn').textContent=L(traffic?'refreshTraffic':'showTraffic');
+    $('traffic-state').textContent=trafficNote?L(trafficNote):'';
+    if(traffic)$('traffic-time').textContent=trafficAt.toLocaleTimeString(lang,{hour:'2-digit',minute:'2-digit'});
+  }
+  function setTraffic(blob){
+    if(traffic)URL.revokeObjectURL(traffic);
+    traffic=blob?URL.createObjectURL(blob):null;
+    if(traffic){$('traffic-img').src=traffic;trafficAt=new Date();}
+  }
+  $('traffic-btn').onclick=async()=>{
+    $('traffic-btn').disabled=true;trafficNote='mapLoading';renderTraffic();
+    try{
+      const r=await fetch(API+'/map');
+      if(r.ok){setTraffic(await r.blob());trafficNote='';}
+      else trafficNote=r.status===424?'mapNotEnabled':'mapFailed';
+    }catch{trafficNote='mapFailed';}
+    $('traffic-btn').disabled=false;renderTraffic();
+  };
+  $('traffic-hide').onclick=()=>{setTraffic(null);renderTraffic();};
   const route=()=>D.approaches.find(a=>a.id===$('from').value);
   const now=()=>{const d=new Date();return d.getHours()*60+d.getMinutes();};
   function drawMap(){
@@ -71,7 +100,7 @@
     document.documentElement.lang=lang;$('lang').value=lang;
     document.title='Tarragona Port Lab | '+L('title');
     for(const el of document.querySelectorAll('[data-l]'))el.textContent=L(el.dataset.l);
-    render();
+    renderTraffic();render();
   }
   $('from').replaceChildren(...D.approaches.map(a=>new Option(`${a.name} · ${a.km} km`,a.id)));
   $('slot').value=Approach.hhmm(Math.ceil((now()+45)/30)*30);

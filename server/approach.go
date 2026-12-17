@@ -14,6 +14,7 @@ import (
 // results are not cached (Maps Platform terms) and a daily cap bounds the bill.
 type approachETA struct {
 	key, base, origin string
+	staticBase        string
 	cap               int
 	mu                sync.Mutex
 	day               string
@@ -32,7 +33,7 @@ var approachOrigins = map[string][2]float64{
 }
 
 func newApproachETA(key, base, origin string) *approachETA {
-	return &approachETA{key: key, base: base, origin: origin, cap: 300, client: &http.Client{Timeout: 8 * time.Second}}
+	return &approachETA{key: key, base: base, staticBase: "https://maps.googleapis.com", origin: origin, cap: 300, client: &http.Client{Timeout: 8 * time.Second}}
 }
 
 func (a *approachETA) take(now time.Time) bool {
@@ -58,6 +59,7 @@ func googleSeconds(s string) (int, bool) {
 }
 
 func (a *approachETA) routes(mux *http.ServeMux) {
+	a.mapRoute(mux)
 	mux.HandleFunc("GET /api/approach", func(w http.ResponseWriter, r *http.Request) {
 		if a.origin != "" && r.Header.Get("Origin") == a.origin {
 			w.Header().Set("Access-Control-Allow-Origin", a.origin)
