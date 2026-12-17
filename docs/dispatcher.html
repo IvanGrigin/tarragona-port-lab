@@ -30,7 +30,7 @@
 @media(max-width:1000px){.disp-grid{grid-template-columns:1fr}.disp .coal-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
 <script defer src="cabinet.js?v=t26"></script>
-<script defer src="dispatcher.js?v=t26"></script>
+<script defer src="dispatcher.js?v=t32"></script>
 <script defer src="comments.js?v=t21"></script>
 </head>
 <body>
@@ -95,6 +95,8 @@
         <p class="err" id="reg-err" role="alert"></p>
         <h3 data-l="pendingTitle">Companies</h3>
         <div class="table-wrap"><table id="companies"></table></div>
+        <h3 data-l="reviewTitle">Drivers and vehicles to approve</h3>
+        <ul id="review" class="msgs"></ul>
         <h3 data-l="problemsTitle">Document problems</h3>
         <ul id="problems" class="msgs"></ul>
       </section>

@@ -15,7 +15,11 @@
     csv:['Export In-Out CSV','Exportar CSV In-Out','Выгрузить CSV In-Out'],openForecast:['Open in forecast','Abrir en la previsión','Открыть в прогнозе'],
     csvNote:['The CSV uses the forecast.html import format: timestamp, access, direction, vehicle.','El CSV usa el formato de importación de forecast.html: timestamp, access, direction, vehicle.','CSV в формате импорта forecast.html: timestamp, access, direction, vehicle.'],
     regKicker:['One-time registration','Registro único','Единая регистрация'],regTitle:['Companies, drivers and vehicles','Empresas, conductores y vehículos','Компании, водители и машины'],
-    pendingTitle:['Companies','Empresas','Компании'],problemsTitle:['Document problems','Problemas de documentación','Проблемы с документами'],noProblems:['No document problems.','Sin problemas de documentación.','Проблем с документами нет.'],
+    pendingTitle:['Companies','Empresas','Компании'],problemsTitle:['Document problems','Problemas de documentación','Проблемы с документами'],
+    reviewTitle:['Drivers and vehicles to approve','Conductores y vehículos por aprobar','Водители и машины на одобрение'],
+    noReview:['Nothing waiting for approval.','Nada pendiente de aprobación.','Ничего не ждёт одобрения.'],
+    reviewDriver:['Driver {0} · {1} …{2} · licence {3} · {4}','Conductor {0} · {1} …{2} · permiso {3} · {4}','Водитель {0} · {1} …{2} · права {3} · {4}'],
+    reviewVehicle:['Tractor {0} · trailer {1} · {2} · {3}','Tractora {0} · remolque {1} · {2} · {3}','Тягач {0} · прицеп {1} · {2} · {3}'],noProblems:['No document problems.','Sin problemas de documentación.','Проблем с документами нет.'],
     msgKicker:['To carriers','A transportistas','Перевозчикам'],msgTitle:['Messages','Mensajes','Сообщения'],msgTo:['Recipient','Destinatario','Кому'],msgText:['Message','Mensaje','Текст'],send:['Send','Enviar','Отправить'],all:['All carriers','Todos los transportistas','Всем перевозчикам'],noMsgs:['No messages yet.','Aún no hay mensajes.','Сообщений пока нет.'],
     statsKicker:['All recorded visits','Todas las visitas registradas','Все записанные визиты'],statsTitle:['Punctuality by carrier','Puntualidad por transportista','Пунктуальность по перевозчикам'],
     hhla:["Possible incentive, not a Tarragona rule: HHLA in Hamburg counts each haulier's unused bookings and limits its peak-hour bookings the following week when no-shows are too frequent, while off-peak slots stay open.",'Posible incentivo, no es una norma de Tarragona: HHLA en Hamburgo cuenta las reservas no usadas de cada transportista y, si hay demasiadas, limita sus reservas en horas punta la semana siguiente; las horas valle siguen abiertas.','Возможный стимул, а не правило Таррагоны: HHLA в Гамбурге считает неиспользованные брони каждого перевозчика и при частых неявках ограничивает ему брони в часы пик на следующей неделе, непиковые часы остаются доступны.'],
@@ -109,6 +113,12 @@
     const problems=[...data.reg.drivers.filter(d=>d.problems?.length).map(d=>L('problemDriver',d.name,company(d.carrier),d.problems.join(', '))),
       ...data.reg.vehicles.filter(v=>v.problems?.length).map(v=>L('problemVehicle',v.plate,company(v.carrier),v.problems.join(', ')))];
     $('problems').replaceChildren(...(problems.length?problems:[L('noProblems')]).map(t=>el('li',{textContent:t})));
+    // Drivers and vehicles that passed the automatic document check wait for the port before their first booking.
+    const waiting=[...data.reg.drivers.filter(d=>d.status==='pending').map(d=>({kind:'driver',id:d.id,text:L('reviewDriver',d.name,d.docType,d.docLast4,d.licence,company(d.carrier))})),
+      ...data.reg.vehicles.filter(v=>v.status==='pending').map(v=>({kind:'vehicle',id:v.id,text:L('reviewVehicle',v.plate,v.trailer||'–',C.L('b_'+v.body),company(v.carrier))}))];
+    $('review').replaceChildren(...(waiting.length?waiting.map(x=>el('li',{},[el('span',{textContent:x.text+' '}),
+      el('button',{type:'button',className:'act',textContent:L('approve'),onclick:()=>approveItem(x.kind,x.id,'approved')}),
+      el('button',{type:'button',className:'act',textContent:L('reject'),onclick:()=>approveItem(x.kind,x.id,'rejected')})])):[el('li',{textContent:L('noReview')})]));
   }
   function renderMessages(){
     fillSelect($('msg-to'),'all',carriers(),company);$('msg-to').options[0].value='all';
@@ -157,6 +167,9 @@
   function cancelVisit(v){
     const note=el('input',{maxLength:300});
     dialog(L('cancelTitle',v.plate),[el('label',{},[L('reason'),note])],()=>C.api(ROLE,`/visits/${v.id}/cancel`,{method:'POST',body:{note:note.value}}));
+  }
+  async function approveItem(kind,id,status){
+    try{await C.api(ROLE,'/register/approve',{method:'POST',body:{[kind]:id,status}});show('reg-err');await refresh();}catch(err){show('reg-err',err);}
   }
   async function approve(id,status){
     try{await C.api(ROLE,'/register/approve',{method:'POST',body:{company:id,status}});show('reg-err');await refresh();}catch(err){show('reg-err',err);}
