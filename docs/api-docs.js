@@ -1,4 +1,5 @@
 'use strict';
+const SANDBOX=crypto.randomUUID();
 (()=>{
   const T={
     back:['Challenges','Retos','Направления'],
@@ -27,7 +28,7 @@
     p3:['Months 4–6: pilot with one terminal and one lane. If we go down, the gate works as it does today.','Meses 4–6: piloto con una terminal y un carril. Si caemos, el acceso funciona como hoy.','Месяцы 4–6: пилот на одном терминале и одной полосе. Если мы упали, КПП работает как сейчас.'],
     p4:['Then: write back to SEA and SIT, add webhooks, connect the other terminals.','Después: escritura en SEA y SIT, webhooks y el resto de terminales.','Дальше: запись в SEA и SIT, вебхуки, остальные терминалы.'],
     limitsTitle:['What this is today','Qué es esto hoy','Что это сейчас'],
-    limits:['A sandbox on synthetic data. It keeps visits in memory, has no authentication and is not connected to any system of the Port of Tarragona. Do not send real plates or company data. A pilot needs access rights, authentication, a database and a data protection review.','Un sandbox con datos sintéticos. Guarda las visitas en memoria, no tiene autenticación y no está conectado a ningún sistema del Port de Tarragona. No envíes matrículas ni datos reales. Un piloto necesita permisos de acceso, autenticación, base de datos y una revisión de protección de datos.','Песочница на синтетических данных. Визиты хранятся в памяти, авторизации нет, ни к одной системе порта Таррагоны она не подключена. Не отправляйте настоящие номера и данные компаний. Для пилота нужны доступы, авторизация, база данных и проверка по защите данных.']
+    limits:['A sandbox on synthetic data. Every caller works in its own sandbox: send a random token of 16-64 characters in the X-Sandbox header or the sandbox query parameter. Visits are kept in memory, there are no user accounts and it is not connected to any system of the Port of Tarragona. Do not send real plates or company data. A pilot needs access rights, authentication, a database and a data protection review.','Un sandbox con datos sintéticos. Cada cliente trabaja en su propio sandbox: envía un token aleatorio de 16-64 caracteres en la cabecera X-Sandbox o en el parámetro sandbox. Las visitas se guardan en memoria, no hay cuentas de usuario y no está conectado a ningún sistema del Port de Tarragona. No envíes matrículas ni datos reales. Un piloto necesita permisos de acceso, autenticación, base de datos y una revisión de protección de datos.','Песочница на синтетических данных. У каждого клиента своя песочница: передайте случайный токен из 16-64 символов в заголовке X-Sandbox или в параметре sandbox. Визиты хранятся в памяти, учётных записей нет, ни к одной системе порта Таррагоны она не подключена. Не отправляйте настоящие номера и данные компаний. Для пилота нужны доступы, авторизация, база данных и проверка по защите данных.']
   };
   const langs=['en','es','ru'],$=id=>document.getElementById(id);
   let lang='en';try{const l=localStorage.getItem('portlab.language.v2');if(langs.includes(l))lang=l;}catch{}
@@ -61,7 +62,7 @@
     }));
   }
   async function call(key,method,path,body){
-    const r=await fetch(API+path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
+    const r=await fetch(API+path+(path.includes('?')?'&':'?')+'sandbox='+SANDBOX,{method,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
     const data=await r.json();
     const li=el('li');li.append(el('strong',L(key)),el('pre',`${method} /api/v1/${path}${body?'\n'+JSON.stringify(body,null,1):''}\n\n← ${r.status}\n${JSON.stringify(data,null,1)}`));
     $('log').append(li);
