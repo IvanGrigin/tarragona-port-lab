@@ -69,6 +69,9 @@
   ];
   const defaultPriorities=Object.fromEntries(Object.entries(vehicles).map(([kind,v])=>[kind,v.priority]));
   const defaultCosts={distance:1.10,waiting:36,delay:64,change:18};
+  // A vehicle is a priority vehicle when its current priority is at least 80, whatever its cargo class.
+  const PRIORITY=80;
+  const priorityLate=(v,t)=>v.phase!=='cancelled'&&v.priority>=PRIORITY&&(v.finished??t)>v.due;
   function validEvent(kind,value,map){
     switch(kind){
       case 'wind': return Number.isFinite(value)&&value>=0&&value<=180;
@@ -734,19 +737,20 @@
       const waits=items.map(v=>v.wait).sort((a,b)=>a-b);
       const percentile=p=>waits[Math.max(0,Math.ceil(p*waits.length)-1)]??0;
       const byKind={};
-      let late=0,lateSeconds=0,onTime=0,cancelled=0,redirects=0,priorityLate=0,cost=0;
+      let late=0,lateSeconds=0,onTime=0,cancelled=0,redirects=0,priorityLateCount=0,cost=0;
       for(const v of items){
         const k=byKind[v.kind]??={total:0,done:0,late:0,open:0,cancelled:0};
         k.total++;redirects+=v.redirects;
         if(v.phase==='done'){k.done++;if(v.late===0)onTime++;}
         else if(v.phase==='cancelled'){cancelled++;k.cancelled++;}
         else k.open++;
-        if(v.late>0){late++;k.late++;lateSeconds+=v.late;if(v.priority>=80)priorityLate++;}
+        if(v.late>0){late++;k.late++;lateSeconds+=v.late;}
+        if(priorityLate(v,this.t))priorityLateCount++;
         cost+=this.scenario.costs.distance*v.metres/1000+this.scenario.costs.waiting*v.wait/3600+
           this.scenario.costs.delay*(1+v.priority/100)*(v.late??0)/3600+this.scenario.costs.change*v.redirects;
       }
       return {...this.summary(),items,byKind,median:percentile(.5),p95:percentile(.95),maxWait:percentile(1),
-        late,lateSeconds,onTime,cancelled,redirects,priorityLate,cost,decisions:structuredClone(this.decisions)};
+        late,lateSeconds,onTime,cancelled,redirects,priorityLate:priorityLateCount,cost,decisions:structuredClone(this.decisions)};
     }
     position(v){
       if(v.edge===null){
@@ -764,7 +768,7 @@
         if(v.phase==='done')done++;
         else if(v.phase!=='cancelled')active++;
         wait+=v.wait;km+=v.dist;
-        if(v.kind==='urgent'&&v.due<(v.finished??this.t))lateUrgent++;
+        if(priorityLate(v,this.t))lateUrgent++;
       }
       return {time:this.t,released,done,active,staged:this.staged,wait:released?wait/released:0,
         km:km/1000,maxQueue:this.maxQueue,lateUrgent,

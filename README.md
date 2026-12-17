@@ -17,7 +17,7 @@ At each route calculation the engine searches directed links with a binary heap.
 
 The policies use the same arrivals and scripted events. Order of arrival uses FIFO service, local priority changes each queue independently, and coordination adds waiting age, time-to-deadline, congestion-aware paths and workload-based reassignment. The report measures throughput, queue length, distance, waiting and resource downtime. For an unfinished user turn, its column covers the elapsed time shown on screen. Comparing it with a full simulation requires finishing the turn. The policies can trade extra driving for shorter queues. The report does not imply a Pareto improvement.
 
-The journal records road events, resource changes and radio send, receive and acknowledge times. Download the JSON before resetting a scenario to keep a local copy. On the Go instance an authorised browser can sync events to bounded rotating JSONL storage and receive Telegram instructions. Telegram uses a dedicated token and verifies the owner of the private chat. A static GitHub Pages session never sends simulation data to the VPS automatically.
+The journal records road events, resource changes and radio send, receive and acknowledge times. Download the JSON before resetting a scenario to keep a local copy. On the Go instance an authorised browser can sync events to bounded rotating JSONL storage, and the server sends outbound Telegram alerts for closures, wind, crane faults and vessel delays to the operator's private chat. Telegram never sends commands into the simulation. A static GitHub Pages session never sends simulation data to the VPS automatically.
 
 ## Verification
 
@@ -29,6 +29,6 @@ node --test test_sim_engine.cjs
 
 Rebuild map data with Python and `pyproj` via `python3 build_sim_map.py`. The offline package contains the generated map and georeferenced ICGC image.
 
-[Published simulator](https://ivangrigin.github.io/tarragona-port-lab/) · [VPS and optional Telegram setup](DEPLOYMENT.md)
+[Published simulator](https://ivangrigin.github.io/tarragona-port-lab/) · [VPS and outbound Telegram alerts](DEPLOYMENT.md)
 
 [Scale, map, languages and alert-only Telegram](SCALE.md) · [Proofs in the public simulator](https://ivangrigin.github.io/tarragona-port-lab/models.html)

@@ -129,3 +129,15 @@ test('recorded cutoffs replay operator orders separately from shared external in
   assert.equal(a.vehicles[0].priority,96);assert.equal(b.vehicles[0].priority,47);
   b.stopIntake();b.step(1000);assert.equal(b.summary().released,a.summary().released);
 });
+
+test('a standard truck raised to priority 95 counts as a late priority vehicle',()=>{
+  const s=new Shift(map,{script:false,quantity:1});
+  const v=s.vehicles[0];
+  v.priority=95;v.due=10;
+  s.step(30);
+  assert.equal(v.kind,'standard');
+  assert.equal(s.summary().lateUrgent,1);
+  assert.equal(s.report().priorityLate,1);
+  v.priority=40;
+  assert.equal(s.summary().lateUrgent,0);
+});

@@ -14,11 +14,12 @@ Click a moving truck or find it by ID. The route, cargo, operational status and 
 - Link occupancy and immediate leader use indexed state. Port queues use indexed removals and stable cached ordering. One step costs O(N log N) in the worst case for the fleet and queue work at a fixed road network, separately from route-tree rebuilds.
 - Fixed-snapshot routes share a reverse Dijkstra tree by goal, truck class and access state. Route reconstruction follows the shared successor tree. The small timed-closure model uses a FIFO earliest-arrival search.
 - Viewport culling uses metric grid cells. Zoomed-out truck symbols use screen-space clusters. Idle frames are not redrawn until state or view changes.
+- In the 10,000-vehicle profile the shared reverse trees treat a closed road as impassable until it reopens. Only the timed search of the normal profile weighs waiting for a reopening against a detour.
 - Exact proofs, state-space assumptions, and the distinction between the route and resource policies are available in the website's Models page.
 
 ## Telegram
 
-The VPS bridge is outbound alert-only. It does not poll Telegram for commands or relay Telegram messages into the simulation. Telegram is disabled in this deployment. The local token and original avatar are outside the public release.
+The VPS bridge is outbound alert-only. It does not poll Telegram for commands or relay Telegram messages into the simulation. Outbound alerts are enabled on the VPS deployment, see DEPLOYMENT.md. The local token and original avatar are outside the public release.
 
 ## Reproduce
 

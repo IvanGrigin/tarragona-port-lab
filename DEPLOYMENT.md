@@ -6,9 +6,9 @@ VPS site: [Port Lab](https://148-135-209-108.sslip.io:34171/port-lab/). Nginx st
 
 ## Outbound Telegram alerts
 
-Telegram is currently disabled. Only an explicit `PORTLAB_ALERTS=enabled` plus a dedicated `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ALERT_CHAT_ID`, configured in the protected `/etc/tarragona-port-lab/port-lab.env`, enables outbound notifications. Keep credentials outside Git. The service sends alerts for simulated closures, wind above the demonstration threshold, crane outage and vessel delay. It never polls for updates or accepts incoming commands.
+Outbound alerts are enabled on the VPS deployment (`GET /api/capabilities` returns `{"alerts":true}`). Alerts require an explicit `PORTLAB_ALERTS=enabled` plus a dedicated `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ALERT_CHAT_ID`, configured in the protected `/etc/tarragona-port-lab/port-lab.env`, enables outbound notifications. Keep credentials outside Git. The service sends alerts for simulated closures, wind above the demonstration threshold, crane outage and vessel delay. It never polls for updates or accepts incoming commands.
 
-When enabled, an authorised operator may link the VPS page with `PORTLAB_KEY` in the alerts panel. The page syncs a bounded batch of events. The server verifies the key and deduplicates event IDs within a shift session. A bounded background queue delivers messages tagged as simulations. This is a training simulator and alert delivery is best effort. A GIF, photograph or icon is not uploaded by the service.
+An authorised operator may link the VPS page with `PORTLAB_KEY` in the alerts panel. The page syncs a bounded batch of events. The server verifies the key and deduplicates event IDs within a shift session. A bounded background queue delivers messages tagged as simulations. This is a training simulator and alert delivery is best effort. A GIF, photograph or icon is not uploaded by the service.
 
 ## State and memory
 
