@@ -1,124 +1,46 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tarragona Port Lab | Centre de control</title>
-<meta name="description" content="Simulador de trànsit i operacions del Port de Tarragona.">
-<link rel="stylesheet" href="sim.css?v=t25">
-<script defer src="sim-i18n.js?v=t25"></script>
-<script defer src="sim-map.js?v=t25"></script>
-<script defer src="sim-engine.js?v=t25"></script>
-<script defer src="sim-ui.js?v=t25"></script>
-<script defer src="comments.js?v=t21"></script>
-</head>
-<body>
-<header class="top">
-  <a class="brand" href="simulator.html" aria-label="Tarragona Port Lab"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Port Lab</b></span></a>
-  <span class="where">Centre de control · Tarragona</span>
-  <nav aria-label="Navegació"><a href="coal.html" class="showcase-link">Terminal de carbó</a><a href="crew.html" class="crew-link">Treballadors</a><a href="challenges.html">Reptes</a><a class="math-link" href="models.html">Models</a><a href="#journal">Registre</a><label class="sr" for="language">Idioma</label><select id="language" aria-label="Idioma"><option value="en" selected>EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav>
-</header>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarragona Port Lab · Acceso de camiones</title>
+<link rel="stylesheet" href="port.css">
+<script defer src="sea.js"></script><script defer src="comparison.js"></script><script defer src="port.js"></script>
+<header><nav><a class="brand" href="./"><i></i>Tarragona Port Lab</a><a href="#roles">Perfiles</a><a href="#demo">Experimento</a><a href="pitch.html">Presentación ↗</a></nav></header>
 <main>
-  <div class="headline">
-    <div><p class="kicker">Smart Port Logistics 2026</p><h1>Torn d’operacions<span>.</span></h1></div>
-    <div class="timebox"><div><span class="label">Hora de simulació</span><strong id="clock">08:00:00</strong></div><div class="toolbar"><button id="play" class="primary" type="button">Inicia el torn</button><button id="step" type="button" aria-label="Avança un minut">+1 min</button><label class="sr" for="speed">Velocitat</label><select id="speed"><option value="10">10×</option><option value="30">30×</option><option value="60" selected>60×</option><option value="180">180×</option></select></div></div>
-  </div>
-  <section class="layout" aria-label="Mapa i control de vehicles">
-    <div class="map-card">
-      <div class="map-head"><div><span class="live-dot"></span><strong>Mapa operatiu</strong><small id="map-layer"> Ortofoto 2025 · ETRS89 / UTM 31N</small></div><div class="map-stat"><b id="active">0</b> en operació <b id="done">0</b> completats <b id="staged">0</b> en espera exterior</div></div>
-      <div class="map-view">
-        <canvas id="map" aria-label="Mapa del Port de Tarragona amb vehicles simulats. Podeu seleccionar el vehicle amb el selector del tauler." role="img"></canvas>
-        <div class="map-tools" aria-label="Controls del mapa"><button type="button" id="zoom-in" aria-label="Amplia el mapa">+</button><button type="button" id="zoom-out" aria-label="Allunya el mapa">−</button><button type="button" id="fit" aria-label="Mostra tot el port">⌖</button><button type="button" id="focus-vehicle">Centra el vehicle</button><button type="button" id="detail">Detall vial</button><button type="button" id="road-tool" aria-pressed="false">Talla una via</button></div>
-        <div id="map-hint" class="map-hint" hidden></div>
-        <div id="gesture-hint" class="gesture-hint" hidden></div>
-        <div id="tooltip" class="tooltip" hidden></div>
-        <div id="scale" class="scale"><span></span><b>500 m</b></div>
-      </div>
-      <p class="map-guide">Mapa: arrossega per moure’t; zoom amb Ctrl/⌘ + roda, pessic o +/−. Al mòbil, dos dits.</p>
-      <div class="map-foot"><span id="cargo-legend" class="cargo-legend"></span><span><i class="swatch orange-ring"></i> Prioritari <i class="swatch red"></i> Tall <i class="swatch white"></i> Control</span><span><a href="https://www.icgc.cat/es/Geoinformacion-i-mapas/Datos-y-productos/Imagen/Ortofoto-Territorial">ICGC · CC BY 4.0</a> <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></span></div>
-    </div>
-    <aside class="panel">
-      <div class="panel-head"><p class="kicker">Despatx</p><h2>Vehicle i ràdio</h2></div>
-      <label for="fleet-search">Cerca per identificador</label><input id="fleet-search" placeholder="TG-10000" autocomplete="off"><label for="fleet">Selecciona un vehicle</label><select id="fleet"></select>
-      <p class="fine selection-note">El vehicle seleccionat mostra la ruta, la càrrega i la conversa amb el conductor.</p>
-      <div id="manifest" class="manifest"></div>
-      <details class="vehicle-options" id="vehicle-options"><summary>Alternatives de terminal</summary><label for="risk-limit">Risc màxim de retard<select id="risk-limit"><option value="0.05">5 %</option><option value="0.1" selected>10 %</option><option value="0.25">25 %</option><option value="0.5">50 %</option></select></label><div id="alternatives"></div><p class="fine">Risc: 400 mostres amb soroll log-normal (trajecte 15 %, espera 35 %, servei 20 %). Gasoil: 0,32 L/km + 0,012 L/km per tona sobre 20 t, 2,5 L/h al ralentí; CO₂ 2,68 kg/L. Supòsits de demostració.</p></details>
-      <form id="radio">
-        <div class="row"><label for="action">Ordre<select id="action"><option value="priority">Canvia la prioritat</option><option value="redirect">Canvia el destí</option><option value="reroute">Recalcula la ruta</option><option value="hold">Atura a la cruïlla següent</option><option value="resume">Continua</option><option value="message">Instrucció de ràdio</option><option value="cancel">Cancel·la el transport</option></select></label><label for="latency">Latència (s)<input id="latency" type="number" min="1" max="120" value="12" required></label></div>
-        <label id="priority-wrap" for="priority">Prioritat 0–100<input id="priority" type="number" min="0" max="100" value="80" required></label>
-        <label id="destination-wrap" for="destination" hidden>Nou destí<select id="destination"></select></label>
-        <label for="note">Nota per al conductor <small>opcional</small><input id="note" maxlength="160" placeholder="Ex. Espera la confirmació del moll"></label>
-        <button id="issue" class="primary stretch" type="submit">Envia l’ordre</button>
-      </form>
-      <output id="radio-state" class="signal" aria-live="polite"></output>
-      <section class="driver-chat" aria-labelledby="conversation-title">
-        <h3 id="conversation-title">Conversa amb el conductor</h3>
-        <ol id="conversation" aria-live="polite"></ol>
-        <form id="chat-form"><label for="chat-message">Escriu al conductor<input id="chat-message" maxlength="160" required></label><button class="primary" type="submit">Envia missatge</button></form>
-      </section>
-    </aside>
-  </section>
-  <section class="incident-bar" aria-label="Escenari i incidències">
-    <div><small>Vent al torn</small><strong id="wind-state">16 km/h</strong></div>
-    <div class="incident-actions">
-      <button id="wind" type="button">Vent fort</button><button id="gust" type="button">Ràfegues</button><button id="fog" type="button">Boira</button><button id="announce" type="button">Anuncia previsió</button><button id="crane" type="button">Avaria de grua</button>
-      <button id="ship" type="button">Retarda el vaixell</button><button id="add" type="button">+ Camió urgent</button>
-      <button id="batch" type="button">Envia un nou càlcul de ruta</button>
-    </div>
-    <label for="policy" class="policy">Estratègia<select id="policy"><option value="manual">Manual</option><option value="baseline">Ordre d’arribada</option><option value="independent">Prioritat local</option><option value="joint">Coordinació</option></select></label>
-    <label for="workload" class="policy">Càrrega<select id="workload"><option value="100">100</option><option value="10000">10 000</option></select></label><button id="reset" type="button">Reinicia</button>
-  </section>
-  <div class="lower">
-    <section class="panel" aria-labelledby="schedule-title"><div class="panel-head tight"><p class="kicker">Recursos</p><h2 id="schedule-title">Operacions i cues</h2></div>
-      <div id="resources"></div><p class="fine">Barres de treball sobre una finestra mòbil de 30 minuts. Estimacions condicionades a vent, avaries i cues actuals.</p>
-      <h3 class="forecast-title">Previsió per recurs</h3>
-      <div class="table-wrap"><table id="forecast-table" class="forecast-table"></table></div>
-      <p class="fine">Llindars de demostració. Vermell: capacitat zero. Taronja: meitat. Recuperació: 10 min de represa. Només es fa servir la previsió ja anunciada.</p>
-    </section>
-    <section class="panel" id="journal" aria-labelledby="log-title"><div class="panel-head tight"><p class="kicker">Traçabilitat</p><h2 id="log-title">Registre d’esdeveniments</h2></div>
-      <div class="toolbar"><label class="sr" for="filter">Filtra el registre</label><select id="filter"><option value="">Tots</option><option value="radio">Ràdio</option><option value="road">Trànsit</option><option value="weather">Vent</option><option value="service">Operacions</option></select><button id="export" type="button">Exporta JSON</button></div>
-      <ol id="logs" class="logs"></ol>
-    </section>
-  </div>
-  <section class="panel compare" id="access-panel"><div class="panel-head tight"><p class="kicker">Repte 2 · Acreditació</p><h2>Accés i acreditació prèvia</h2></div>
-    <p>Compara la cua al control d’entrada sense acreditació prèvia i amb la proporció escollida. Mateix torn, mateixos camions i incidències.</p>
-    <div class="access-controls">
-      <label for="occasional"><span>Conductors ocasionals sense targeta</span> <output id="occasional-out">20 %</output><input id="occasional" type="range" min="0" max="60" step="5" value="20"></label>
-      <label for="pre-share"><span>Acreditats abans d’arribar</span> <output id="pre-out">50 %</output><input id="pre-share" type="range" min="0" max="100" step="5" value="50"></label>
-    </div>
-    <div class="toolbar"><button id="access-compare" class="primary" type="button">Compara l’accés</button><button id="access-apply" type="button">Aplica al torn</button><output id="access-state" aria-live="polite"></output></div>
-    <div class="table-wrap"><table id="access-table" hidden></table></div>
-    <p class="fine">Temps suposats, sense dades mesurades del port: targeta 47 s al carril; ocasional sense acreditació 47 + 60 s al carril i 420 s al centre d’acreditació (D); acreditació digital amb lectura de matrícula 20 s.</p><p class="fine"><a href="pass.html">Prototip de passi digital</a></p>
-  </section>
-  <details class="panel compare" id="dispatch-scenario"><summary>Edita l’escenari</summary>
-    <p>Configura arribades, incidències, prioritats i tarifes simulades. Aplicar reinicia el torn.</p>
-    <textarea id="scenario-json" aria-label="Escenari JSON" rows="9" spellcheck="false"></textarea>
-    <div class="toolbar"><button id="apply-scenario" type="button">Aplica l’escenari</button><button id="scenario-default" type="button">Carrega l’escenari actual</button></div>
-    <output id="scenario-state" aria-live="polite"></output>
-  </details>
-  <section class="panel compare"><div class="panel-head tight"><p class="kicker">Mateix torn · mateixes incidències</p><h2>Compara estratègies</h2></div>
-    <p>Congela el torn en aquest instant. Totes les estratègies reben les mateixes demandes i incidències. Només la teva columna repeteix les ordres manuals.</p>
-    <button id="benchmark" class="primary" type="button">Executa la comparació</button><output id="bench-state" aria-live="polite"></output>
-    <div class="table-wrap"><table id="comparison" hidden><thead><tr><th scope="col">Mètrica</th><th scope="col">Arribada</th><th scope="col">Prioritat local</th><th scope="col">Coordinació</th><th scope="col">El teu torn</th></tr></thead><tbody></tbody></table></div>
-    <details id="distance-detail" hidden><summary>Desglossament per vehicle</summary><div class="table-wrap"><table id="distance-table"></table></div></details>
-    <details id="category-detail" hidden><summary>Resultats per categoria</summary><div class="table-wrap"><table id="category-table"></table></div></details>
-  </section>
-  <section class="panel compare"><div class="panel-head tight"><p class="kicker">Escenari contrafactual</p><h2>Impacte de les incidències</h2></div>
-    <p>Per a cada incidència, el torn es repeteix sense ella fins al mateix tall, amb la mateixa estratègia i totes les altres incidències. La diferència és l’efecte simulat d’aquella incidència.</p>
-    <button id="impact" class="primary" type="button">Calcula l’impacte</button><output id="impact-state" aria-live="polite"></output>
-    <div class="table-wrap"><table id="impact-table" hidden></table></div>
-  </section>
-  <details class="panel bridge" id="model-notes"><summary>Models i fonts</summary>
-    <p>Les rutes utilitzen un graf dirigit i restriccions d’accés. El perfil de 10 000 vehicles distribueix els camions entre trams amb capacitat i cues exteriors.</p>
-    <p>El detall vial vectorial conserva la nitidesa. Les amplades de carril sense mesura publicada es modelen a 3,25 m.</p>
-    <p><a href="coal.html">Terminal de carbó</a> · <a href="crew.html">Treballadors</a> · <a class="math-link" href="models.html">Models de validació</a> · <a href="https://www.porttarragona.cat/ca/port/situacio-accessos">Accessos oficials del port ↗</a></p>
-  </details>
-  <details class="panel bridge" id="telegram"><summary>Alertes de Telegram</summary>
-    <p id="telegram-info">Connecta aquest torn al servidor Go per enviar alertes de Telegram.</p>
-    <form id="bridge-form" hidden><label for="bridge-key">Clau del despatx (sessió)<input id="bridge-key" type="password" autocomplete="off"></label><button type="submit">Connecta el despatx</button></form>
-    <output id="bridge-state" class="fine" aria-live="polite"></output>
-  </details>
-</main>
-<footer><span>Prototip · Vehicle, càrrega, permisos de prova i recursos simulats.</span><a href="https://www.porttarragona.cat/ca/port/situacio-accessos">Accessos oficials del port ↗</a></footer>
-</body>
-</html>
+<div class="hero"><section>
+<small>PORT DE TARRAGONA　 /　 RETO 02</small>
+<h1>Menos espera.<br>Más camiones<br>en destino.</h1>
+<p>Desde la reserva hasta la salida, coordina el acceso de cada camión con el ritmo de la terminal.</p>
+<a class="primary" href="#demo">Iniciar experimento　 ↓</a> <a class="ghost" href="#roles">Ver perfiles</a>
+<a class="credit" href="https://commons.wikimedia.org/wiki/File:Vista_a%C3%A8ria_del_Port_de_Tarragona.jpg">Foto APT · CC BY-SA 4.0 ↗</a>
+</section></div>
+<section id="roles"><small>01　 /　 OPERACIÓN</small><h2>Tres vistas del mismo viaje</h2>
+<div class="split"><div><div id="tabs"></div><p id="desc"></p><a id="open" hidden>Abrir cuenta ↗</a></div>
+<div><div class="bar">Captura de prueba <button id="device">Ver en móvil</button></div><a id="zoom" target="_blank"><img id="screen" alt=""></a></div></div>
+</section>
+<div class="wash"><section id="demo"><small>02　 /　 SIMULACIÓN</small><h2>¿Qué cambia en un turno?</h2>
+<p>Mismos viajes, dos carriles, doce puestos de carga y veinte plazas interiores. Compara la llegada por orden de presentación con la acreditación previa, las citas SEA y el aviso de salida.</p>
+<form id="settings"><label>Camiones<input type="number" id="count" value="100" min="10" max="200" required></label>
+<label>Semilla<input type="number" id="seed" value="42" min="1" max="999999" required></label>
+<label>Plazas exteriores<input type="number" id="spaces" value="25" min="0" max="200" required></label>
+<label>Respuesta al aviso (%)<input type="number" id="response" value="60" min="0" max="100" required></label>
+<button class="primary">▶　Ejecutar</button></form>
+<div id="status" role="status"></div><div id="metrics"></div>
+<div class="panel"><div class="bar"><strong id="chartTitle">Evolución del turno</strong><select id="measure" aria-label="Variable del gráfico"><option value="queue">Cola en puerta</option><option value="all">Toda la espera previa</option><option value="out">Salidas acumuladas</option><option value="time">Tiempo medio por grupo</option><option value="inside">Dentro del puerto</option></select></div>
+<div class="legend"><b>Actual simulado</b><b>Con Port Lab</b></div>
+<svg id="plot" role="img" aria-label="Camiones por minuto"></svg>
+<div class="bar"><button id="play">▶ Reproducir</button><input id="clock" type="range" min="0" aria-label="Minuto del turno"><output id="minute"></output></div>
+<p id="snapshot"></p></div>
+<p id="lot"></p>
+<details><summary>Cómo se calcula y qué falta validar</summary>
+<p>Los datos públicos son agregados. El escenario actual aproxima la tramitación en puerta y el orden de llegada. Los tiempos, los recursos, la conducta y el tamaño del aparcamiento son hipótesis. La previsión orienta el turno, aquí mantenemos fijos los recursos.</p>
+<p>El reloj empieza cuando el vehículo está listo, incluso si espera en origen o en el aparcamiento. La cola en puerta excluye ambas esperas y los vehículos en control. El rendimiento cuenta salidas en los primeros 180 minutos divididas por tres. La simulación sigue hasta la última salida.</p>
+<a href="solution.html">Leer el modelo y el guion ↗</a></details>
+</section></div>
+<section id="policy"><small>03　 /　 SALIDA</small><h2>¿Por qué sigue dentro?</h2>
+<div class="split"><div><p>Al terminar la carga, avisamos al conductor. Si necesita esperar, le ofrecemos una plaza exterior disponible. Si está lleno, evitamos enviar más vehículos desde origen.</p><p>El transportista puede aportar una justificación y solicitar revisión. Una corrección devuelve los puntos y la bonificación del viaje. Sin recargo automático.</p></div>
+<div class="panel"><strong>Revisión de una visita · Simulador</strong>
+<label>Minutos extra tras el trayecto de salida<input id="extra" type="number" min="0" max="1440" value="35"></label>
+<label>Motivo<select id="reason"><option value="voluntary">Permanencia voluntaria</option><option>Retraso de terminal</option><option>Control o seguridad</option><option>Descanso obligatorio</option><option>Avería</option><option>Pendiente de aclaración</option></select></label>
+<label><input type="checkbox" id="verified"> El responsable confirma el motivo</label>
+<p id="decision" role="status"></p>10 min de cortesía. Después, −5 puntos por cada 10 min iniciados, hasta −20 por visita.</div></div>
+</section></main>
+<footer><nav><a href="pitch.html">Presentación ↗</a><a href="solution.html">Guion y modelo</a><a href="forecast.html">Previsión</a><a href="tarragona.html?track=logistics#workbench">Plan SEA</a><a href="simulator.html">Simulador vial</a></nav></footer></html>

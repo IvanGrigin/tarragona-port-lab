@@ -1,0 +1,5 @@
+main>div{min-height:100svh;display:grid;align-items:center;scroll-snap-align:start}
+html{scroll-snap-type:y proximity}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;font-size:19px}.cards strong{display:block;color:var(--sea);font-size:clamp(28px,3.8vw,52px);letter-spacing:-.05em}.cards article{border-top:4px solid var(--accent);padding-top:18px}p{font-size:22px;max-width:920px}
+@media screen and (max-width:720px){.cards{grid-template-columns:1fr}p{font-size:18px}}
+@page{size:13.33in 7.5in;margin:0}
+@media print{main>div{height:7.49in;min-height:0;break-inside:avoid}body{print-color-adjust:exact}section{padding:0}.primary,.ghost{display:none}}
