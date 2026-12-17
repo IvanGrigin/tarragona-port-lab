@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarragona Port Lab | Gate congestion planner</title>
+<link rel="stylesheet" href="sim.css?v=t17">
+<link rel="stylesheet" href="coal.css?v=coal1">
+<link rel="stylesheet" href="forecast.css?v=t19">
+<script defer src="forecast.js?v=t19"></script>
+<script defer src="forecast-ui.js?v=t19"></script>
+<script defer src="comments.js?v=t21"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Port Lab</b></span></a>
+  <nav aria-label="Navigation"><a href="challenges.html" data-l="tracks">Challenges</a><a href="tarragona.html?track=logistics#workbench" data-l="sea">SEA slots</a><a href="simulator.html" data-l="sim">Gate simulator</a><a href="#method" data-l="method">Model</a>
+  <select id="lang" aria-label="Language"><option value="en">EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav>
+</header>
+<main class="coal forecast">
+  <section class="coal-banner">
+    <div><p class="kicker" data-l="kicker">Challenge 2 · Arrival forecast</p>
+    <h1 data-l="title">Gate congestion planner</h1>
+    <p data-l="intro">Forecast truck arrivals at the gate for the next 24 hours, see where demand exceeds capacity, plan lanes and Port Police staff, and spread flexible appointments to neighbouring hours.</p></div>
+    <p class="badge" id="data-badge"></p>
+  </section>
+  <section class="coal-metrics" aria-label="Key figures">
+    <div><span data-l="peak">Peak forecast</span><strong id="m-peak">—</strong></div>
+    <div><span data-l="over">Hours over capacity</span><strong id="m-over">—</strong></div>
+    <div><span data-l="queueM">Queue, truck-minutes</span><strong id="m-queue">—</strong></div>
+    <div><span data-l="diesel">Idling diesel avoided</span><strong id="m-diesel">—</strong></div>
+    <div><span data-l="co2">CO₂ avoided</span><strong id="m-co2">—</strong></div>
+  </section>
+  <div class="fc-main">
+    <aside class="panel">
+      <p class="kicker" data-l="settings">Settings</p>
+      <label><span data-l="start">Forecast start</span><input id="start" type="datetime-local" value="2026-12-17T06:00" step="3600"></label>
+      <label><span data-l="access">Access</span><select id="access"><option value="Eix Transversal">Eix Transversal</option><option value="Reus">Reus</option><option value="Llevant">Llevant</option><option value="all" data-l="allAccess">All accesses</option></select></label>
+      <label><span data-l="lanes">Open lanes</span><input id="lanes" type="number" min="1" max="12" value="3"></label>
+      <label><span data-l="perLane">Trucks per hour per lane</span><input id="per-lane" type="number" min="5" max="300" value="42"></label>
+      <p class="fine" id="cap-note"></p>
+      <h3 data-l="dataTitle">In-Out records</h3>
+      <label><span data-l="upload">Load a CSV file</span><input id="file" type="file" accept=".csv,text/csv"></label>
+      <button id="demo" type="button" data-l="useDemo">Use demo data</button>
+      <p class="fine" data-l="private">The file is read in this browser only. Nothing is uploaded.</p>
+      <p class="fine" id="file-state" aria-live="polite"></p>
+      <details><summary data-l="schemaT">CSV format</summary>
+        <p class="fine" data-l="schema">Header row with the columns timestamp, access, direction, vehicle. Comma or semicolon. Timestamp as local port time YYYY-MM-DDTHH:MM (a time-zone suffix is ignored). Access: Eix Transversal, Reus or Llevant. Direction: in or out (entrada, sortida). Vehicle: truck, car or pedestrian (camió, turisme, vianant). Only truck entries are forecast.</p>
+        <pre class="fine">timestamp,access,direction,vehicle
+2025-03-04T07:12,Eix Transversal,in,truck</pre>
+      </details>
+    </aside>
+    <section class="panel">
+      <div class="fc-head"><div><p class="kicker" data-l="chartK">Next 24 hours</p><h2 data-l="chartT">Expected truck arrivals per hour</h2></div></div>
+      <canvas id="chart" role="img"></canvas>
+      <p class="fine legend"><i class="sw base"></i><span data-l="lBase">Unbooked baseline</span> <i class="sw book"></i><span data-l="lBook">Booked</span> <i class="sw band"></i><span data-l="lBand">P10–P90</span> <i class="sw cap"></i><span data-l="lCap">Gate capacity</span> <i class="sw after"></i><span data-l="lAfter">After staggering</span></p>
+      <div class="table-wrap"><table id="hours"></table></div>
+    </section>
+  </div>
+  <div class="coal-bottom">
+    <section class="panel">
+      <p class="kicker" data-l="bookK">Announced appointments</p><h2 data-l="bookT">SEA and terminal bookings</h2>
+      <p class="fine" data-l="bookNote">Booked trucks arrive around their slot with an assumed punctuality spread. Flexible bookings may be moved up to two hours.</p>
+      <form id="add" class="fc-add">
+        <label><span data-l="slot">Slot</span><input id="add-slot" type="datetime-local" value="2026-12-17T09:00" step="1200" required></label>
+        <label class="check"><input id="add-flex" type="checkbox" checked><span data-l="flexible">Flexible</span></label>
+        <button class="primary" data-l="add">Add booking</button>
+      </form>
+      <div class="coal-buttons fc-actions"><button id="suggest" class="primary" type="button" data-l="suggest">Suggest staggering</button><button id="apply" type="button" data-l="apply" disabled>Apply moves</button><button id="reset" type="button" data-l="reset">Reset demo bookings</button></div>
+      <p class="fine" id="moves-state" aria-live="polite"></p>
+      <div class="table-wrap"><table id="moves"></table></div>
+      <div class="table-wrap fc-list"><table id="bookings"></table></div>
+    </section>
+    <section class="panel">
+      <p class="kicker" data-l="btK">Validation on real public data</p><h2 data-l="btT">Backtest on a proxy port</h2>
+      <p class="fine" data-l="btNote">Tarragona In-Out records were not available to the team. The same weekday × time-slot profile was tested on Port de Barcelona open data: average gate access time per 20-minute slot at the BDPT container depot. Trained on January–February 2026, tested on March 2026.</p>
+      <div class="table-wrap"><table id="backtest"></table></div>
+      <p class="fine" id="bt-read"></p>
+      <p class="fine"><a id="bt-src" href="#"></a></p>
+    </section>
+  </div>
+  <details class="panel coalition" id="method" open><summary data-l="method">Model and limits</summary>
+    <p data-l="m1">Forecast per hour = unbooked baseline + booked arrivals. The baseline is the mean of past hourly truck entries for the same weekday and hour. The band uses the larger of the observed spread and a Poisson spread, plus the variance of booked arrivals, with a normal approximation.</p>
+    <p class="formula">F(h) = μ(weekday, h) + Σ<sub>bookings</sub> P(arrival in h)<br>B(h) = max(0, B(h−1) + F(h) − c), c = lanes × trucks per lane per hour<br>lanes needed(h) = ⌈F(h) × service time / 3600⌉</p>
+    <p data-l="m2">Staggering visits overloaded hours in time order and moves flexible bookings to the nearest hour, up to ±2 h, where expected demand stays within capacity. It is a greedy heuristic, not a proven minimum of moved minutes.</p>
+    <p data-l="m3">Demo data, labelled as such: published monthly truck entries of the Port of Tarragona (all accesses) for the last three months, spread over days with assumed weekday weights and over hours with an assumed hour-of-day profile. Punctuality of bookings, lane throughput, 2.5 L/h idling and 2.68 kg CO₂ per litre are assumptions. With the organisers' In-Out 2025 file the same page computes the profile from real records.</p>
+    <p><a id="src-monthly" href="#" data-l="srcMonthly">Port de Tarragona · traffic statistics</a></p>
+    <div class="table-wrap"><table id="monthly"></table></div>
+  </details>
+</main>
+</body>
+</html>
