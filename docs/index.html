@@ -2,7 +2,7 @@
 <html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tarragona Port Lab · Acceso de camiones</title>
 <link rel="stylesheet" href="port.css"><link rel="stylesheet" href="mobile.css?v=t40"><script defer src="comments.js?v=t21"></script>
-<script defer src="sea.js"></script><script defer src="comparison.js"></script><script defer src="port-i18n.js?v=t47"></script><script defer src="port.js?v=t47"></script>
+<script defer src="sea.js"></script><script defer src="comparison.js?v=t50"></script><script defer src="port-i18n.js?v=t50"></script><script defer src="port.js?v=t50"></script>
 <header><nav><a class="brand" href="./"><i></i>Tarragona Port Lab</a><a href="#roles">Perfiles</a><a href="#demo">Experimento</a><a href="pitch.html">Presentación ↗</a></nav></header>
 <main>
 <div class="hero"><section>
@@ -17,11 +17,19 @@
 <div><div class="bar">Captura de prueba <button id="device">Ver en móvil</button></div><a id="zoom" target="_blank"><img id="screen" alt=""></a></div></div>
 </section>
 <div class="wash"><section id="demo"><small>02　 /　 SIMULACIÓN</small><h2>¿Qué cambia en un turno?</h2>
-<p>Mismos viajes, dos carriles, doce puestos de carga y veinte plazas interiores. Compara la llegada por orden de presentación con la acreditación previa, las citas SEA y el aviso de salida.</p>
+<p>Mismos viajes, dos carriles, doce puestos de carga y veinte plazas interiores. Enciende y apaga cada medida por separado y compara con la llegada por orden de presentación.</p>
 <form id="settings"><label>Camiones<input type="number" id="count" value="100" min="10" max="200" required></label>
 <label>Semilla<input type="number" id="seed" value="42" min="1" max="999999" required></label>
 <label>Plazas exteriores<input type="number" id="spaces" value="25" min="0" max="200" required></label>
 <label>Respuesta al aviso (%)<input type="number" id="response" value="60" min="0" max="100" required></label>
+<label>Trayecto desde origen (min)<input type="number" id="originTravel" value="30" min="5" max="180" required></label>
+<label>Trayecto desde el aparcamiento (min)<input type="number" id="parkTravel" value="5" min="1" max="60" required></label>
+<fieldset style="flex-basis:100%;display:flex;gap:6px 22px;flex-wrap:wrap;border:1px solid #b5c5ce;border-radius:7px"><legend>Medidas activas</legend>
+<label style="display:flex;gap:10px;align-items:center;min-height:44px;margin:0"><input type="checkbox" id="m-pre" checked> <span>Acreditación previa</span></label>
+<label style="display:flex;gap:10px;align-items:center;min-height:44px;margin:0"><input type="checkbox" id="m-sea" checked> <span>Citas SEA</span></label>
+<label style="display:flex;gap:10px;align-items:center;min-height:44px;margin:0"><input type="checkbox" id="m-parking" checked> <span>Aparcamiento exterior</span></label>
+<label style="display:flex;gap:10px;align-items:center;min-height:44px;margin:0"><input type="checkbox" id="m-notify" checked> <span>Aviso de salida</span></label>
+</fieldset>
 <button class="primary">▶　Ejecutar</button></form>
 <div id="status" role="status"></div><div id="metrics"></div>
 <div class="panel"><div class="bar"><strong id="chartTitle">Evolución del turno</strong><select id="measure" aria-label="Variable del gráfico"><option value="queue">Cola en puerta</option><option value="all">Toda la espera previa</option><option value="out">Salidas acumuladas</option><option value="time">Tiempo medio por grupo</option><option value="inside">Dentro del puerto</option></select></div>
@@ -30,9 +38,11 @@
 <div class="bar"><button id="play">▶ Reproducir</button><input id="clock" type="range" min="0" aria-label="Minuto del turno"><output id="minute"></output></div>
 <p id="snapshot"></p></div>
 <p id="lot"></p>
+<div class="panel"><div class="bar"><strong>¿Cuánto aporta cada medida?</strong><button type="button" id="study">Calcular con 30 turnos distintos</button></div>
+<div id="studyOut" style="overflow-x:auto" role="status"></div></div>
 <details><summary>Cómo se calcula y qué falta validar</summary>
 <p>Los datos públicos son agregados. El escenario actual aproxima la tramitación en puerta y el orden de llegada. Los tiempos, los recursos, la conducta y el tamaño del aparcamiento son hipótesis. La previsión orienta el turno, aquí mantenemos fijos los recursos.</p>
-<p>El reloj empieza cuando el vehículo está listo, incluso si espera en origen o en el aparcamiento. La cola en puerta excluye ambas esperas y los vehículos en control. El rendimiento cuenta salidas en los primeros 180 minutos divididas por tres. La simulación sigue hasta la última salida.</p>
+<p>El trayecto desde origen se sortea con ±15 min y desde el aparcamiento con ±2 min. Quien necesita parar después de cargar solo sale si hay plaza libre fuera; ese tiempo ocupa plaza y no cuenta como tiempo del viaje. El reloj empieza cuando el vehículo está listo, incluso si espera en origen o en el aparcamiento. La cola en puerta excluye ambas esperas y los vehículos en control. El rendimiento cuenta salidas en los primeros 180 minutos divididas por tres. La simulación sigue hasta la última salida.</p>
 <a href="solution.html">Leer el modelo y el guion ↗</a></details>
 </section></div>
 <section id="policy"><small>03　 /　 SALIDA</small><h2>¿Por qué sigue dentro?</h2>

@@ -1,24 +1,45 @@
 const test=require('node:test'),assert=require('node:assert/strict');
-const {experiment,review}=require('../docs/comparison');
-test('slide values, repeatability',()=>{
-  const results=experiment();
-  assert.deepEqual(results,experiment());
-  assert.deepEqual(results.map(r=>[r.time,r.queue,r.rate*3,r.overflow,Math.max(...r.history.map(h=>h.queue+h.remote+h.park))]),[[109.79,58,58,0,58],[88.12,8,68,55,52]]);
+const c=require('../docs/comparison');
+const summary=r=>[+r.time.toFixed(2),+r.wait.toFixed(2),r.waitP95,r.queue,r.waiting,Math.round(r.rate*3)];
+test('saved run, seed 42: the numbers quoted on the slides',()=>{
+  const [a,b]=c.experiment();
+  assert.deepEqual(summary(a),[130.16,59.92,122,52,52,52]);
+  assert.deepEqual(summary(b),[111.02,49.29,87,6,49,59]);
+  assert.deepEqual(c.experiment(),c.experiment());
 });
-test('same visits, finite capacity, all leave',()=>{
-  for(const n of [10,100,200])for(const spaces of [0,20,200]){
-    const [a,b]=experiment(32,n,spaces,0);
-    const tape=r=>r.finished.map(({id,ready,work,hold,extra,occasional})=>[id,ready,work,hold,extra,occasional]).sort();
-    assert.deepEqual(tape(a),tape(b));
-    for(const r of [a,b]){
-      assert.equal(r.finished.length,n);
-      assert.ok(r.history.every(h=>h.inside<=20&&h.park<=spaces));
-      assert.ok(r.finished.every(x=>x.enter>=x.ready && x.exit===x.end+5+x.extra));
-    }
+test('with every measure off the trajectories are identical, whatever the parking or the response',()=>{
+  const d=c.trips(42,100),base=c.run(d,c.NONE);
+  for(const spaces of [0,25,100])for(const response of [0,60,100])
+    assert.deepEqual(c.run(d,c.NONE,{spaces,response}).history,base.history);
+});
+test('same trips, finite resources, outside waiting counted, deterministic',()=>{
+  const tape=r=>r.finished.map(({id,ready,work,hold,extra,occasional})=>[id,ready,work,hold,extra,occasional]).sort();
+  for(const n of [10,100,200])for(const spaces of [0,25,100])for(const response of [0,60,100]){
+    const data=c.trips(32,n),p={spaces,response},r=c.run(data,c.ALL,p);
+    assert.equal(r.finished.length,n);
+    assert.deepEqual(tape(r),tape(c.run(data,c.NONE,p)));
+    assert.deepEqual(r.history,c.run(data,c.ALL,p).history);
+    assert.ok(r.history.every(h=>h.inside<=20&&h.park+h.after<=spaces));
+    assert.ok(r.finished.every(x=>x.laneAt>=x.arrive&&x.arrive>x.ready&&x.exit===x.end+5+x.stay));
   }
 });
-test('review exceptions, cap and grace',()=>{
-  assert.equal(review(35,'voluntary',true).score,85);
-  assert.equal(review(99,'voluntary',true).loss,20);
-  assert.ok(review(10,'voluntary',true).bonus && review(35,'voluntary',false).bonus && review(35,'control',true).bonus);
+test('a case with no gain: parking alone, without slots or notices, changes nothing',()=>{
+  const d=c.trips(42,100);
+  assert.deepEqual(summary(c.run(d,{parking:true})),summary(c.run(d,c.NONE)));
+});
+test('a case that gets worse: SEA slots alone shorten the gate queue and lengthen the trip',()=>{
+  const d=c.trips(42,100),base=c.run(d,c.NONE),sea=c.run(d,{sea:true});
+  assert.ok(sea.queue<base.queue);
+  assert.ok(sea.time>base.time);
+});
+test('the study reports every variant against the same baseline',()=>{
+  const rows=c.study(5,60);
+  assert.deepEqual(rows.map(r=>r.key),c.VARIANTS.map(v=>v[0]));
+  assert.equal(rows[0].change,0);
+  assert.ok(rows.every(r=>r.min<=r.change&&r.change<=r.max));
+});
+test('review exceptions, cap and grace match the server rule',()=>{
+  for(const [minutes,loss] of [[10,0],[11,5],[35,15],[100,20]])assert.equal(c.review(minutes,'voluntary',true).loss,loss);
+  for(const reason of ['control','rest','breakdown','terminal'])assert.equal(c.review(100,reason,true).loss,0);
+  assert.ok(c.review(35,'voluntary',false).bonus);
 });

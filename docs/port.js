@@ -89,10 +89,11 @@ function play(){
 function execute(event){
   event?.preventDefault();pause();
   const values=['seed','count','spaces','response'].map(id=>+el(id).value);
-  pair=comparePort.experiment(...values);
+  const measures=Object.fromEntries(['pre','sea','parking','notify'].map(k=>[k,el('m-'+k).checked]));
+  pair=comparePort.experiment(...values,measures,{originTravel:+el('originTravel').value,parkTravel:+el('parkTravel').value});
   const [a,b]=pair;
   el('status').textContent=tr('Resultado del turno completo · Semilla ')+values[0]+' · '+values[1]+tr(' viajes · ')+values[2]+tr(' plazas · ')+values[3]+tr(' % de respuesta');
-  el('metrics').innerHTML=[['time',tr('Tiempo medio total'),tr('min')],['queue',tr('Cola máxima en puerta'),tr('camiones')],['rate',tr('Salidas en las primeras 3 h'),tr('camiones/h')]].map(([key,title,unit])=>{
+  el('metrics').innerHTML=[['time',tr('Tiempo medio total'),tr('min')],['queue',tr('Cola máxima en puerta'),tr('camiones')],['waiting',tr('Máximo de camiones esperando en total'),tr('camiones')],['rate',tr('Salidas en las primeras 3 h'),tr('camiones/h')]].map(([key,title,unit])=>{
     const change=a[key]?100*(b[key]/a[key]-1):null;
     return '<article>'+title+'<strong>'+fmt(a[key])+' → '+fmt(b[key])+'</strong><em>'+(change===null?'—':(change>0?'+':'')+fmt(change)+' %')+'</em> '+unit+'</article>';
   }).join('');
@@ -102,6 +103,17 @@ function execute(event){
   clockInput.value=clockInput.max;draw();
   if(event && el('measure').value!=='time' && !matchMedia('(prefers-reduced-motion: reduce)').matches)play();
 }
+function runStudy(){
+  const names={none:'Nada',pre:'Solo acreditación previa',sea:'Solo citas SEA',seaParking:'SEA + aparcamiento',notify:'Solo aviso de salida',notifyParking:'Aviso + aparcamiento',noSea:'Todo menos SEA',all:'Todas las medidas'};
+  const rows=comparePort.study(30,+el('count').value,{spaces:+el('spaces').value,response:+el('response').value,originTravel:+el('originTravel').value,parkTravel:+el('parkTravel').value});
+  const pct=x=>(x>0?'+':'')+fmt(x)+' %';
+  const head=['Variante','Tiempo medio, min','Cambio (mediana)','Peor y mejor turno','Espera p95, min','Cola en puerta','Esperando en total','Salidas en 3 h'];
+  const td=(x,h)=>'<'+(h?'th':'td')+' style="padding:7px 9px;border-bottom:1px solid #d1dfe5;text-align:'+(h?'left':'right')+'">'+x+'</'+(h?'th':'td')+'>';
+  el('studyOut').innerHTML='<table style="border-collapse:collapse;min-width:760px;font-size:14px;margin-top:10px"><thead><tr>'+head.map(x=>td(tr(x),1)).join('')+'</tr></thead><tbody>'+
+    rows.map(r=>'<tr>'+td(tr(names[r.key]),1)+[fmt(r.time),pct(r.change),pct(r.max)+' … '+pct(r.min),fmt(r.waitP95),fmt(r.queue),fmt(r.waiting),fmt(r.out)].map(x=>td(x)).join('')+'</tr>').join('')+
+    '</tbody></table><p style="font-size:14px">'+tr('Medianas de 30 turnos con los mismos camiones en todas las variantes. Es una simulación con supuestos, no una medición.')+'</p>';
+}
+el('study').onclick=()=>{el('studyOut').textContent=tr('Calculando…');setTimeout(runStudy,30);};
 el('settings').onsubmit=execute;
 el('play').onclick=play;
 clockInput.oninput=()=>{pause();draw();};
