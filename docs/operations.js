@@ -104,16 +104,72 @@ byId('reset-road').addEventListener('click',() => {
   roadSelect.focus();
 });
 
-const capacity = byId('capacity');
-capacity.replaceChildren(...Array.from({length:6},(_,i) => new Option(i+1,i+1)));
-capacity.value='3';
-function renderBookings() {
-  const plan = model.plans[`${capacity.value}-${Number(byId('disruption').checked)}`];
-  byId('booking-metric').textContent = `${plan.score[0]} / ${model.jobs.length}`;
-  byId('booking-detail').textContent =
-    `Assigned within deadline. First come, first served assigns ${plan.baseline[0]}. Total weighted delay: ${plan.score[1]} min × priority.`;
-  const slots = plan.limits.map((limit, index) => {
-    const count = plan.optimal.filter(slot => slot === index).length;
+const capacity=byId('capacity'),gateLimit=byId('gate-limit'),truck=byId('sea-id');
+const gateTime=t=>clock(t-1);
+const defaultJobs=()=>model.jobs.map(([id,start,end,weight])=>({id,start,end,weight,eta:start,cleared:true}));
+let jobs=defaultJobs();
+for(let i=0;i<6;i++){
+  for(const select of [capacity,gateLimit])select.add(new Option(i+1,i+1));
+  for(const name of ['sea-start','sea-end'])byId(name).add(new Option(clock(i),i));
+  byId('sea-eta').add(new Option(gateTime(i),i));
+}
+byId('sea-eta').add(new Option('After shift',6));
+for(let i=1;i<=4;i++)byId('sea-priority').add(new Option(i,i));
+function showTruck(){
+  const j=jobs[truck.value]??{start:0,end:5,eta:0,weight:1,cleared:true};
+  byId('sea-start').value=j.start;byId('sea-end').value=j.end;
+  byId('sea-eta').value=j.eta;byId('sea-priority').value=j.weight;
+  byId('sea-status').value=j.cancelled?'cancel':j.cleared?'ready':'pending';
+  byId('sea-note').textContent='';
+  [...byId('jobs').rows].forEach((row,i)=>row.classList.toggle('selected',String(i)===truck.value));
+}
+function resetSEA(){
+  jobs=defaultJobs();
+  capacity.value=3;gateLimit.value=3;byId('disruption').checked=false;
+  truck.replaceChildren(...jobs.map((j,i)=>new Option(j.id,i)),new Option('+ Add truck','new'));
+  renderBookings();showTruck();
+}
+truck.onchange=showTruck;
+byId('edit-booking').onreset=e=>{e.preventDefault();resetSEA();};
+byId('edit-booking').onsubmit=e=>{
+  e.preventDefault();
+  const start=+byId('sea-start').value,end=+byId('sea-end').value;
+  const status=byId('sea-status').value,note=byId('sea-note');
+  if(start>end){note.textContent='Latest start must be at or after the requested time.';return;}
+  if(truck.value==='new'){
+    if(status==='cancel'||jobs.length>=100){note.textContent='Add an active booking. This demo supports up to 100 trucks.';return;}
+    const id='T'+(jobs.length+1);
+    truck.add(new Option(id,jobs.length),truck.options.length-1);
+    truck.value=jobs.length;jobs.push({id});
+  }
+  const j=jobs[truck.value];
+  Object.assign(j,{start,end,eta:+byId('sea-eta').value,weight:+byId('sea-priority').value,
+    cleared:status==='ready',cancelled:status==='cancel'});
+  renderBookings();
+  note.textContent=j.id+' · '+byId('jobs').rows[truck.value].lastChild.textContent;
+};
+function renderBookings(){
+  const limits=Array.from({length:6},(_,t)=>Math.max(0,+capacity.value-(t===1&&byId('disruption').checked?2:0)));
+  const plan=planSEA(jobs,limits,limits.map(()=>+gateLimit.value));
+  const active=jobs.filter(j=>!j.cancelled).length;
+  byId('booking-metric').textContent=plan.count+' / '+active;
+  byId('booking-detail').textContent='Within window · FIFO '+plan.fifo.filter(t=>t!==null).length+
+    ' · Review '+(active-plan.count)+' · Weighted delay '+plan.delay+' min × priority';
+  const peak=Math.max(1,...plan.demand,...plan.load);
+  byId('gate-bars').replaceChildren(...plan.demand.map((count,t)=>{
+    const row=document.createElement('div'),bars=document.createElement('div');
+    row.className='slot';bars.className='pair';
+    for(const n of [count,plan.load[t]]){
+      const bar=document.createElement('i');bar.style.width=100*n/peak+'%';bars.append(bar);
+    }
+    row.append(gateTime(t),bars,count+' → '+plan.load[t]);return row;
+  }));
+  byId('gate-summary').textContent='Peak per 20 min: '+Math.max(...plan.demand)+' ready → '+Math.max(...plan.load)+
+    ' booked. '+(plan.demand.reduce((a,b)=>a+b,0)-plan.count)+' eligible trucks without a slot.';
+  const [before,after]=gateQueueSEA(jobs,plan,+gateLimit.value);
+  byId('queue-effect').textContent='Gate queue for the same '+plan.count+' assigned trucks: '+before+' → '+after+' truck-minutes.';
+  const slots = plan.caps.map((limit, index) => {
+    const count = plan.load[index];
     const row = document.createElement('div');
     row.className = 'slot';
     const name = document.createElement('strong');
@@ -134,13 +190,17 @@ function renderBookings() {
     return row;
   });
   byId('slots').replaceChildren(...slots);
-  table('jobs',model.jobs.map(([id,start,end,weight],i) =>
-    [id,clock(start),clock(end),weight,plan.optimal[i] === null ? 'Manual review' : clock(plan.optimal[i])]));
+  table('jobs',jobs.map((j,i)=>{
+    const t=plan.slots[i];
+    const action=j.cancelled?'Cancelled':!j.cleared?'Verify documents':j.eta>j.end?'Request later window':
+      t===null?'No capacity · review':clock(t);
+    return [j.id,j.eta===6?'After shift':gateTime(j.eta),clock(j.start)+'–'+clock(j.end),j.weight,
+      plan.fifo[i]===null?'—':clock(plan.fifo[i]),t===null?'—':gateTime(t),action];
+  }));
+  byId('jobs').rows[truck.value]?.classList.add('selected');
 }
-
-capacity.addEventListener('change',renderBookings);
-byId('disruption').addEventListener('change',renderBookings);
-renderBookings();
+for(const input of [capacity,gateLimit,byId('disruption')])input.addEventListener('change',renderBookings);
+resetSEA();
 
 function chartFrame(id, labels, min, max, ticks) {
   const drawing = surface(id);
@@ -255,3 +315,8 @@ renderRoad();
 // Deep links let each challenge start directly on its own workbench module.
 const initialTrack=new URLSearchParams(location.search).get('track');
 if(initialTrack)buttons.find(button=>button.dataset.module===initialTrack)?.click();
+
+if(initialTrack==='logistics'){
+  document.body.classList.add('sea-only');
+  document.title='SEA dispatch · Tarragona Port Lab';
+}

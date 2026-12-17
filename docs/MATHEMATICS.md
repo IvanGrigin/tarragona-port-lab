@@ -1,6 +1,6 @@
 # Tarragona Port Lab · Mathematical model and evaluation
 
-The live controls in `demo/tarragona.html` select precomputed solutions from `demo/decisions-data.js`. Run `python3 decisions.py` to regenerate the complete scenario grid from the frozen snapshots. The original source catalogue and extraction notes are in [TARRAGONA.md](TARRAGONA.md). The simulator compares exactly specified scenarios. Operational deployment depends on validated port inputs and approval thresholds.
+The SEA dispatcher in [Challenge 2](sea.html) recalculates assignments in the browser. Road and weather examples use the frozen scenario grid. The original source catalogue and extraction notes are in [TARRAGONA.md](TARRAGONA.md). The simulator compares exactly specified scenarios. Operational deployment depends on validated port inputs and approval thresholds.
 
 ## 1. Road access under a closure
 
@@ -11,6 +11,10 @@ Dijkstra's method is exact in this finite graph because all arc lengths are nonn
 The full sensitivity set contains all 30 distinct ways of the reference route. Thirteen single-way closures disconnect the endpoints in the extract. The illustrative roundabout closure changes distance from 1,488 to 1,600 m. The test verifies all returned arc sequences against the scenario graph and checks that removal never shortens a path. This is a stress test of this recorded graph under simulated closures. It does not estimate the probability of disruption.
 
 ## 2. SEA appointment assignment
+
+The live version filters cancelled and uncleared requests, advances the earliest feasible loading period to reflect gate ETA and reserves gate capacity one interval before loading. Each period has capacity equal to the smaller of the two limits. The fixed 20-minute transfer is a demo assumption. After maximising assignments and minimising weighted delay, it minimises the sum of squared slot occupancies. Unit arcs with costs 1, 3, 5, … implement the square. For n trucks, multiplying integer weighted minutes by n² + 1 gives delay precedence over every possible difference in this tie-breaker.
+
+Both queue simulations use only the assigned trucks. The first places each at its earliest eligible gate period, the second at its booked gate period. Each period adds 20 truck-minutes per truck left after admissions, with the same constant gate capacity through clearance. Zero planned queue follows from punctual compliance and reserved capacity. This does not measure port savings or count time moved to pre-departure. The table below describes the original fixtures with nonbinding gate capacity.
 
 Each request (i) has an earliest slot (a_i), latest slot (b_i) and positive priority weight (w_i). Let (x_{it}) be binary and equal one when request (i) is assigned to slot (t). Only arcs with (a_i le t le b_i) are permitted. For each request, its assignments sum to at most one. For each slot, its assignments sum to at most the available capacity (C_t). A request without an admissible assignment goes to manual review.
 

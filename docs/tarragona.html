@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tarragona Port Lab | Operations simulator</title>
-<link rel="stylesheet" href="operations.css">
+<link rel="stylesheet" href="operations.css?v=sea16">
 <script defer src="decisions-data.js"></script>
-<script defer src="operations.js?v=challenge1"></script>
+<script defer src="sea.js"></script>
+<script defer src="operations.js?v=sea16"></script>
 </head>
 <body>
 <a class="skip" href="#workbench">Skip to scenarios</a>
@@ -56,21 +57,43 @@
     </section>
 
     <section class="module" id="logistics" aria-labelledby="logistics-title" hidden>
-      <div class="module-head"><div><p class="eyebrow ink">SEA · Dispatch planning</p><h3 id="logistics-title">Fit arrivals into the shift</h3></div><span class="tag">Simulated bookings</span></div>
+      <div class="module-head"><div><p class="eyebrow ink">SEA · Dispatch planning</p><h3 id="logistics-title">Agri-food arrivals</h3></div><span class="tag">Simulated bookings</span></div>
       <div class="split">
         <div class="visual light-visual">
-          <div class="visual-top"><strong>Loading capacity</strong><span>20 min / slot</span></div>
+          <div class="visual-top"><strong>Planned loading</strong><span>20 min / slot</span></div>
           <div class="slots" id="slots"></div>
-          <p class="visual-note">Each filled block represents a truck assigned to the slot.</p>
+          <p class="visual-note">Each block is one truck. Capacity reflects both gate and terminal limits. This demo reserves gate access 20 minutes before loading.</p>
+          <div class="visual-top"><strong>Gate demand</strong><span>Ready → booked</span></div>
+          <div class="slots" id="gate-bars"></div><p class="visual-note" id="gate-summary"></p>
         </div>
         <aside class="control">
-          <label for="capacity">Trucks per slot</label><select id="capacity"></select>
+          <label for="capacity">Loading places per 20 min</label><select id="capacity"></select>
+          <label for="gate-limit">Gate entries per 20 min</label><select id="gate-limit"></select>
           <label class="checkbox"><input type="checkbox" id="disruption"> Lose two places at 09:20</label>
           <p class="metric" id="booking-metric" aria-live="polite"></p>
           <p class="detail" id="booking-detail"></p>
+          <strong id="queue-effect" aria-live="polite"></strong>
+          <p class="detail">Assumes punctual arrivals and no other traffic. Time shifted before departure is separate from gate waiting.</p>
         </aside>
       </div>
-      <details><summary>Assignments and deadline exceptions</summary><div class="scroll"><table><thead><tr><th>Truck</th><th>Requested</th><th>Latest</th><th>Priority weight</th><th>Assigned</th></tr></thead><tbody id="jobs"></tbody></table></div></details>
+      <form class="sea-edit" id="edit-booking">
+        <label>Truck<select id="sea-id"></select></label>
+        <label>Earliest gate arrival<select id="sea-eta"></select></label>
+        <label>Loading from<select id="sea-start"></select></label>
+        <label>Latest start<select id="sea-end"></select></label>
+        <label>Priority<select id="sea-priority"></select></label>
+        <label>Pre-check<select id="sea-status"><option value="ready">Cleared</option><option value="pending">Documents pending</option><option value="cancel">Cancelled</option></select></label>
+        <button type="submit">Replan shift</button><button type="reset">Reset demo</button>
+      </form>
+      <p class="detail" id="sea-note" role="status"></p>
+      <div class="scroll" tabindex="0" role="region" aria-label="Truck assignments"><table><thead><tr><th>Truck</th><th>Gate ETA</th><th>Loading window</th><th>Weight</th><th>FIFO load</th><th>Gate booking</th><th>SEA load / action</th></tr></thead><tbody id="jobs"></tbody></table></div>
+      <p class="visual-note">Proposed schedule only. Pending checks require document review. Confirm changes with carriers before dispatch. Gate demand uses simulated bookings, separate from the monthly data below.</p>
+      <details>
+        <summary>Optimisation model and proof</summary>
+        <p>Each active, cleared truck can take at most one slot within its feasible loading window. The slot limit is the smaller of the loading capacity and the gate capacity one period earlier.</p>
+        <p>The planner maximises assignments, then minimises weighted deviation from the requested slot. It breaks remaining ties by minimising the sum of squared gate loads. Each integer flow represents a feasible schedule. Successive cheapest paths in the residual network preserve minimum cost at each assignment count. When no path remains, the flow has maximum size.</p>
+        <p><a href="SEA-MODEL.md">Read the proof, complexity and assumptions</a></p>
+      </details>
       <div class="evidence">
         <div><p class="eyebrow ink">Official gate counts</p><h4>How busy is the port?</h4><p>Actual Eix Transversal truck movements against two forecasts built from 2025. The 2025 median had the lower error on this test.</p><p id="forecast-score" class="detail"></p></div>
         <figure><canvas id="forecast-chart" role="img" aria-label="Monthly truck movements, historical median and same-month forecast"></canvas><figcaption class="legend"><span><i class="blue"></i> Recorded</span><span><i class="orange"></i> 2025 median</span><span><i class="grey"></i> Same month</span></figcaption></figure>

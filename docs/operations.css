@@ -111,3 +111,18 @@ footer{background:var(--navy);color:white;padding-block:28px}
   .workbench{padding-top:30px}.nav{gap:10px}.credit{font-size:.65rem}
 }
 @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}.cta,.scenario,.quiet{transition:background-color .15s,border-color .15s}}
+.sea-edit{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:24px 0 12px}
+.sea-edit label{display:grid;gap:4px;font-size:.88rem;font-weight:700;flex:1 1 124px}
+.sea-edit select,.sea-edit button{background:white;border:1px solid #8593a1;border-radius:4px;min-height:44px;padding:7px}
+.sea-edit button[type=submit]{background:var(--blue);color:white;border-color:var(--blue)}
+#gate-bars .slot{grid-template-columns:3.2em minmax(0,1fr) 4.5em}
+#gate-bars .pair{display:grid;gap:3px}
+#gate-bars i{display:block;height:8px;background:var(--rust)}
+#gate-bars i+i{background:var(--blue)}
+#logistics th{position:sticky;top:0}
+#logistics table{white-space:nowrap}
+#jobs tr.selected{background:#e2eefb}
+#jobs td:last-child{font-weight:700}
+.sea-only .hero,.sea-only .switcher,.sea-only .section-top,.sea-only .site nav{display:none}
+.sea-only .workbench{padding-top:14px}
+.sea-only #logistics{border:0;padding-top:8px}
