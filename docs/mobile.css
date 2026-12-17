@@ -1,0 +1,28 @@
+/* Phone layer for every page (T-0040): touch targets of at least 44 px, readable text, no zoom on form focus.
+   Loaded last, active only on narrow screens; desktop layouts stay as they are. */
+@media (max-width: 600px) {
+  /* Most small labels are set in rem, so a slightly larger root lifts them above 13 px without touching each page. */
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  html:root { font-size: 17px !important; }
+  header, .top, header nav, .top nav { flex-wrap: wrap; row-gap: 0; }
+  header nav, .top nav { max-width: 100%; }
+  input[type=checkbox], input[type=radio] { width: 24px; height: 24px; }
+  .credit, section > a, div > a, footer a, p > a:only-child, #gmaps { min-height: 44px; display: inline-flex; align-items: center; }
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; min-height: 44px; }
+  input[type=range] { min-height: 32px; }
+  button, select, summary, [role=button], .proof-cta, .cta, .pc-btn, .act { min-height: 44px !important; }
+  button, select, [role=button] { min-width: 44px; }
+  summary { display: flex; align-items: center; }
+  a.brand, .brand { min-height: 44px; display: inline-flex; align-items: center; }
+  header nav a, .top nav a, nav[aria-label] a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 6px; }
+  .kicker, .eyebrow, small, .fine, .cab-fine, .credit, .map-guide, .num, .tag, .chip, figcaption, label.sr { font-size: max(13px, 0.82rem) !important; }
+  .showcase-link, .math-link, .crew-link { font-size: 14px !important; }
+  table { font-size: 14px; }
+  button { font-size: max(14px, 0.85rem) !important; }
+  .map-foot, .map-foot span, .scale b, .legend, .legend span, .span.m, span.m { font-size: 13px !important; }
+  details > a { min-height: 44px; display: inline-flex; align-items: center; }
+  .table-wrap, .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  canvas, img, svg, video { max-width: 100%; }
+  /* The comments button stays clear of the bottom content. */
+  body { padding-bottom: 64px; }
+}
