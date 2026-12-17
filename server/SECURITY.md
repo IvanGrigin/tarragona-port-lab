@@ -22,4 +22,4 @@ State on 17.12.2026. This is a hackathon prototype on synthetic data. It has not
 - The hash chain detects edited or removed events inside the retained log. Someone who controls the server can recompute it; a pilot should anchor the head hash outside the server.
 - Encryption at rest protects a copied data file, not a compromised server: the key is on the same host.
 - Single-node JSON storage, no backups policy, no hardware security module, shared role codes instead of personal accounts.
-- Tare weights, the 5 % tolerance, risk weights and surcharge values are assumptions, not port rules.
+- Tare weights, the 5 % tolerance, risk weights and delay points are assumptions, not port rules.
