@@ -174,7 +174,9 @@ No puc executar aquesta ordre.~No puedo ejecutar esta orden.~I cannot carry out 
 He rebut el teu missatge.~He recibido tu mensaje.~I received your message.~Сообщение получил.
 El vehicle seleccionat mostra la ruta, la càrrega i la conversa amb el conductor.~El vehículo seleccionado muestra la ruta, la carga y el chat con el conductor.~Selecting a truck highlights its route and opens the cargo manifest and driver conversation.~Выбор машины выделяет маршрут и открывает сведения о грузе и переписку с водителем.
 Centra el vehicle~Centrar vehículo~Focus truck~Центрировать машину
-Mapa: arrossega per moure’t, fes zoom amb la roda o amb dos dits.~Mapa: arrastra para moverte y usa la rueda o dos dedos para acercar.~Map: drag to pan, scroll or pinch to zoom.~Карта: перетаскивай для перемещения, используй колесо или два пальца для масштаба.
+Mapa: arrossega per moure’t; zoom amb Ctrl/⌘ + roda, pessic o +/−. Al mòbil, dos dits.~Mapa: arrastra para moverte; zoom con Ctrl/⌘ + rueda, pellizco o +/−. En el móvil, dos dedos.~Map: drag to pan; zoom with Ctrl/⌘ + scroll, pinch or +/−. On a phone, use two fingers.~Карта: перетаскивай мышью; масштаб — Ctrl/⌘ + колесо, щипок или +/−. На телефоне — двумя пальцами.
+Per fer zoom: Ctrl o ⌘ + roda, pessic o botons +/−.~Para hacer zoom: Ctrl o ⌘ + rueda, pellizco o botones +/−.~To zoom: Ctrl or ⌘ + scroll, pinch, or the +/− buttons.~Масштаб: Ctrl или ⌘ + колесо, щипок или кнопки +/−.
+Fes servir dos dits per moure el mapa.~Usa dos dedos para mover el mapa.~Use two fingers to move the map.~Двигай карту двумя пальцами.
 Detall vectorial · metres~Detalle vectorial · metros~Vector detail · metres~Векторные дороги · метры
 Recepció prevista~Recepción prevista~Expected delivery~Ожидаемая доставка
 Recepció prevista a Navarra~Recepción prevista en Navarra~Expected at Navarra~Ожидается в Navarra

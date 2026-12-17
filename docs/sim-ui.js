@@ -272,10 +272,19 @@ function local(e){
   const r=canvas.getBoundingClientRect();
   return [e.clientX-r.left,e.clientY-r.top];
 }
+// Cooperative gestures: the page keeps one-finger and plain-wheel scrolling;
+// the map moves with a mouse drag or two fingers and zooms with Ctrl/⌘ + wheel, pinch or buttons.
+let hintTimer;
+function gestureHint(key){
+  const h=$('gesture-hint');h.textContent=L(key);h.hidden=false;
+  clearTimeout(hintTimer);hintTimer=setTimeout(()=>{h.hidden=true;},1600);
+}
+canvas.addEventListener('touchstart',e=>{if(e.touches.length>1)e.preventDefault();},{passive:false});
+canvas.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault();},{passive:false});
 canvas.addEventListener('pointerdown',e=>{
   const point=local(e);
   touches.set(e.pointerId,point);
-  if(touches.size===1)pointer={p:point,origin:point,moved:false};
+  if(touches.size===1)pointer={p:point,origin:point,moved:false,touch:e.pointerType==='touch'};
   if(touches.size===2){
     const [a,b]=[...touches.values()];
     pinch={span:Math.hypot(a[0]-b[0],a[1]-b[1]),mid:[(a[0]+b[0])/2,(a[1]+b[1])/2]};
@@ -295,7 +304,9 @@ canvas.addEventListener('pointermove',e=>{
   }
   if(pointer){
     if(Math.hypot(x-pointer.origin[0],y-pointer.origin[1])>4) pointer.moved=true;
-    if(pointer.moved){
+    if(pointer.touch){
+      if(pointer.moved&&!pointer.hinted){pointer.hinted=true;gestureHint('Fes servir dos dits per moure el mapa.');}
+    }else if(pointer.moved){
       view.x-=(x-pointer.p[0])/view.z;view.y+=(y-pointer.p[1])/view.z;baseDirty=true;scheduleTile();
     }
     pointer.p=[x,y];
@@ -329,7 +340,12 @@ canvas.addEventListener('pointerup',e=>{
   if(item){selected=item.v.id;activeManifest();updatePanel();}
 });
 canvas.addEventListener('wheel',e=>{
-  e.preventDefault();zoom(e.deltaY<0?1.19:1/1.19,...local(e));
+  if(!(e.ctrlKey||e.metaKey)){gestureHint('Per fer zoom: Ctrl o ⌘ + roda, pessic o botons +/−.');return;}
+  e.preventDefault();
+  // Zoom in proportion to the wheel distance, limited per event, so a trackpad burst stays smooth.
+  const px=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?height:1);
+  const step=Math.max(-120,Math.min(120,px));
+  zoom(Math.exp(-step/(Math.abs(px)<50?150:400)),...local(e));
 },{passive:false});
 $('zoom-in').onclick=()=>zoom(1.34);
 $('zoom-out').onclick=()=>zoom(1/1.34);
