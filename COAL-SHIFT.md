@@ -51,11 +51,14 @@ Default 111-vehicle dispatch scenario, fixed 10:00 cutoff, no manual orders. The
 |---|---:|---:|---:|---:|---:|---|
 | FIFO | 53 | 34.24 min | 591.9 km | 0 | €6,874 | 11:53:55 |
 | Local priority | 52 | 34.06 min | 592.3 km | 0 | €6,809 | 11:53:55 |
-| Coordination | 53 | 27.91 min | 794.5 km | 81 | €7,966 | 11:06:15 |
+| Coordination before T-0014 (697853e) | 53 | 27.91 min | 794.5 km | 81 | €7,966 | 11:06:15 |
+| Coordination T-0014 | 53 | 32.70 min | 601.0 km | 22 | €6,918 | 11:07:42 |
 
-Coordination completes as many trucks as FIFO by 10:00, lowers mean wait by 6.3 minutes and clears the backlog 48 minutes earlier. It drives 202.6 km more and makes 81 terminal changes, so under these tariffs its cost at the cutoff is €1,092 higher than FIFO. One high-priority job is overdue by the cutoff in each policy. The comparison does not imply a Pareto improvement.
+The revised policy reduces driving by 193.5 km and simulated cost by €1,047 versus the previous coordination run (unrounded inputs). Mean waiting increases by 4.79 minutes and the backlog clears 87 seconds later. The urgent delivery still misses its deadline, by 1,048 seconds versus 1,962 previously. FIFO costs €44 less than the revised policy and clears the backlog 46 minutes later.
 
-Effect of the announced forecast on coordination, same events otherwise: with the forecast, 81 changes instead of 135, 189.3 km less driving and €739 lower cost, while mean wait rises from 22.22 to 27.91 minutes. Each earlier change raises the gain required for the next one (hysteresis of €18 per previous change). In this run 66 trucks change terminal, 14 of them more than once and none more than three times. Expected waiting integrates the announced capacity timeline, so a stop that begins while the existing queue is still being served is included. A stricter rule tested on 17.12.2026 with the earlier wait estimate, at most one change per truck unless its terminal is closed, gave 62 changes, €7,621 and 30.09 min mean wait: still costlier than FIFO, so it was not adopted.
+Every three minutes the dispatcher considers up to 64 candidates in priority order. It reserves estimated service work for trucks heading to each terminal and excludes the candidate's own work. Trucks already in an open queue keep their place. An earlier reassignment locks the destination while its capacity is positive and the route remains usable. A blocked route or unavailable terminal allows reconsideration. For feasible current plans, a move must improve both completion time and estimated cost beyond a €2 margin plus the change tariff per prior redirect. Manual commands remain available.
+
+Queue forecasts count work ahead of the selected truck. A single operation uses one position and pauses during announced full shutdowns. Inbound workload is an approximation that ignores exact arrival ordering. In coordinated service, trucks with priority at least 80 precede lower priorities. Sustained high-priority demand can delay ordinary jobs. This heuristic has no global optimality guarantee.
 
 The per-vehicle comparison describes complete simulated trajectories at the same clock time. It does not isolate a causal route effect from queueing or progress through different stages. Road-closure recalculation targets paths using the closed way, and fixed-snapshot routing includes a distance penalty.
 

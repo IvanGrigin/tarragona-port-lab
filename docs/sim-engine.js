@@ -585,6 +585,8 @@
     queueOrder(a,b){
       if(this.mode==='baseline') return a.queuedAt-b.queuedAt||a.id.localeCompare(b.id);
       if(this.mode==='independent') return b.priority-a.priority||a.queuedAt-b.queuedAt;
+      if(this.mode==='joint'&&(a.priority>=PRIORITY)!==(b.priority>=PRIORITY))
+        return a.priority>=PRIORITY?-1:1;
       const score=v=>v.priority+(this.t-v.queuedAt)/55+Math.max(0,720-(v.due-this.t))/45;
       return score(b)-score(a)||a.queuedAt-b.queuedAt;
     }
@@ -694,7 +696,7 @@
           else if(['queued','hold','blocked','staged'].includes(v.phase)) v.wait++;
         }
         for(const r of this.resources) this.serve(r);
-        if(this.mode==='joint'&&this.t%90===0) this.rebalance();
+        if(this.mode==='joint'&&this.t%180===0) this.rebalance();
         this.maxQueue=Math.max(this.maxQueue,this.resources.reduce((n,r)=>n+r.queue.length,0));
         this.replayTick();
       }
@@ -765,6 +767,25 @@
       for(const q of r.queue)if(!q.manualHold)work+=this.duration(q,r);
       return work;
     }
+    workAhead(r,v){
+      let work=r.active.reduce((sum,a)=>sum+a.remaining,0);
+      for(const q of r.queue.order(this.t,(a,b)=>this.queueOrder(a,b))){
+        if(q.id===v.id)break;
+        work+=this.duration(q,r);
+      }
+      return work;
+    }
+    // A single truck occupies one position even when several cranes are available.
+    servicePause(r,start,seconds){
+      let left=seconds;
+      for(const [a,b,rate] of this.capacityTimeline(r)){
+        if(!rate||b<=start)continue;
+        const begin=Math.max(a,start);
+        if(begin+left<=b)return Math.max(0,begin+left-start-seconds);
+        left-=b-begin;
+      }
+      return Infinity;
+    }
     waitEstimate(r,work,eta){
       if(!this.resourceCap(r))return Infinity;
       const arrive=this.t+eta,cleared=this.drainTime(r,work);
@@ -785,7 +806,7 @@
         prefix+=route.seconds;prefixM+=route.metres;preTravel+=route.seconds;
         for(const stage of v.stage==='gate'?['gate','weigh']:['weigh']){
           const r=this.byResource.get(stage);
-          const work=this.load(r)-(r.queue.items.has(v.id)?this.duration(v,r):0);
+          const work=this.workAhead(r,v);
           const wait=this.waitEstimate(r,work,prefix);
           prefix+=wait+this.duration(v,r);preWait+=wait;preService+=this.duration(v,r);
         }
@@ -797,12 +818,14 @@
         const r=this.byResource.get(id),haul=this.travel(probe,r.node);
         if(!haul)return {id,reason:'No road path'};
         const toYard=prefix+haul.seconds;
-        const queuedWork=(loads?.get(id)??this.load(r))-(r.queue.items.has(v.id)?this.duration(v,r):0);
+        const queuedWork=r.queue.items.has(v.id)?this.workAhead(r,v):(loads?.get(id)??this.load(r));
         const waiting=this.waitEstimate(r,queuedWork,toYard);
         if(!Number.isFinite(waiting))return {id,reason:'Resource closed'};
         const out=this.travel({...probe,node:r.node,entryWay:haul.last?.[2]??probe.entryWay,previousNode:haul.last?.[0]??probe.previousNode},this.map.gates.exit);
         if(!out)return {id,reason:'No exit path'};
-        const toExit=toYard+waiting+this.duration(v,r)+out.seconds;
+        const pause=this.servicePause(r,this.t+toYard+waiting,this.duration(v,r));
+        if(!Number.isFinite(pause))return {id,reason:'Resource closed'};
+        const toExit=toYard+waiting+pause+this.duration(v,r)+out.seconds;
         const gate=this.byResource.get('out'),exitWait=this.waitEstimate(gate,this.load(gate),toExit);
         // A gate closed with no announced reopening has no finite completion: report it, never rank it.
         if(!Number.isFinite(prefix))return {id,reason:'Control d’entrada tancat'};
@@ -810,10 +833,10 @@
         const finish=this.t+toExit+exitWait+this.duration(v,gate);
         const metres=prefixM+haul.metres+out.metres;
         const delay=Math.max(0,finish-v.due);
-        const cost=costs.distance*metres/1000+costs.waiting*(waiting+exitWait)/3600+
+        const cost=costs.distance*metres/1000+costs.waiting*(preWait+waiting+pause+exitWait)/3600+
           costs.delay*(1+v.priority/100)*delay/3600+(id!==v.terminal?costs.change:0);
-        const travel=preTravel+haul.seconds+out.seconds,wait=preWait+waiting+exitWait,service=preService+this.duration(v,r)+this.duration(v,gate);
-        return {id,arrival:this.t+toYard,finish,waiting,metres,delay,cost,travel,wait,service,
+        const travel=preTravel+haul.seconds+out.seconds,wait=preWait+waiting+pause+exitWait,service=preService+this.duration(v,r)+this.duration(v,gate);
+        return {id,arrival:this.t+toYard,finish,waiting,pause,metres,delay,cost,travel,wait,service,
           fuel:fuelLitres(v,metres,wait),risk:this.optionRisk(v,{id,travel,wait,service})};
       });
     }
@@ -829,22 +852,36 @@
     rebalance(){
       const pool=this.resources.filter(r=>this.pin.has(r.id));
       const loads=new Map(pool.map(r=>[r.id,this.load(r)]));
-      const candidates=this.vehicles.filter(v=>v.stage==='yard'&&v.kind!=='inspection'&&!v.manualHold&&
-        ['driving','queued','blocked'].includes(v.phase)&&this.t>=(v.nextRebalance||0)&&!this.pending.has(v.id+':redirect'));
-      candidates.sort((a,b)=>b.priority-a.priority||a.due-b.due||a.id.localeCompare(b.id));
-      for(const v of candidates.slice(0,64)){
+      // Count inbound commitments even if a driver is still in the radio cooldown.
+      const inbound=[];
+      for(const v of this.vehicles){
+        if(v.stage!=='yard'||v.manualHold||!['driving','queued','blocked'].includes(v.phase))continue;
+        const r=this.byResource.get(v.terminal);
+        if(v.phase==='driving')loads.set(r.id,loads.get(r.id)+this.duration(v,r));
+        if(v.kind==='inspection'||this.pending.has(v.id+':redirect'))continue;
+        const disrupted=v.phase==='blocked'||!this.capacityAt(r);
+        if(!disrupted&&(v.redirects||v.phase==='queued'))continue;
+        if(this.t>=(v.nextRebalance||0)||disrupted)inbound.push(v);
+      }
+      inbound.sort((a,b)=>b.priority-a.priority||a.due-b.due||a.id.localeCompare(b.id));
+      for(const v of inbound.slice(0,64)){
+        const r=this.byResource.get(v.terminal);
+        // Remove the candidate's own work before comparing destinations.
+        if(v.phase==='driving')loads.set(r.id,loads.get(r.id)-this.duration(v,r));
         const options=this.terminalOptions(v,loads);
         const current=options.find(x=>x.id===v.terminal);
         const best=options.filter(x=>!x.reason).sort((a,b)=>a.cost-b.cost)[0];
-        // Hysteresis: each earlier change raises the gain needed for the next one, which damps oscillation.
+        let target=r;
         const margin=2+this.scenario.costs.change*v.redirects;
-        if(!best||best.id===v.terminal||(!(current?.reason)&&(!(current?.cost-best.cost>margin)||best.finish>=current.finish)))continue;
-        if(this.send(v.id,{action:'redirect',terminal:best.id,note:'Reequilibri de molles',
-          decision:{at:this.t,from:v.terminal,to:best.id,options}}, {source:'Coordinació'})){
+        if(best&&best.id!==r.id&&(current.reason||
+          (current.cost-best.cost>margin&&best.finish<current.finish))&&
+          this.send(v.id,{action:'redirect',terminal:best.id,note:'Reequilibri de molles',
+            decision:{at:this.t,from:r.id,to:best.id,options}}, {source:'Coordinació'})){
           v.nextRebalance=this.t+600;
-          loads.set(v.terminal,Math.max(0,loads.get(v.terminal)-this.duration(v,this.byResource.get(v.terminal))*(v.phase==='queued'?1:0)));
-          loads.set(best.id,loads.get(best.id)+this.duration(v,this.byResource.get(best.id)));
+          target=this.byResource.get(best.id);
+          if(v.phase==='queued')loads.set(r.id,loads.get(r.id)-this.duration(v,r));
         }
+        if(target!==r||v.phase==='driving')loads.set(target.id,loads.get(target.id)+this.duration(v,target));
       }
     }
     report(){

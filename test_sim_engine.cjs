@@ -99,6 +99,13 @@ test('fixed replay policies use the same arrivals and hard resource limits',()=>
     assert(summary.done>45&&summary.done<111);
     assert(summary.maxQueue>0);
     assert(summary.km>400);
+    if(mode==='joint'){
+      // Guard against regression to the pre-T-0014 shift (53 completions, 81 changes).
+      const report=s.report();
+      assert(report.done>=53&&report.redirects<40&&report.km<700&&report.cost<7500);
+      assert(report.wait<34.24*60);
+      assert(report.items.find(v=>v.kind==='urgent').late<1962);
+    }
     assert(s.events.some(e=>e.type==='road'));
     for(const v of s.vehicles) {
       if(v.phase==='done') assert(v.permit);
@@ -260,4 +267,54 @@ test('fog at the exit flags trucks already heading to a yard',()=>{
   const options=s.terminalOptions(v);
   assert(options.length===3&&options.every(o=>o.reason));
   assert(options.some(o=>o.reason==='Control de sortida tancat'));
+});
+
+test('queue estimates charge only work ahead and preserve a place at an open terminal',()=>{
+  const s=new Shift(map,{mode:'joint',quantity:3,script:false});
+  const r=s.byResource.get('central');
+  for(const [i,v] of s.vehicles.entries()){
+    Object.assign(v,{stage:'yard',node:r.node,terminal:r.id,priority:60-i,due:3600});
+    s.arrive(v);
+  }
+  assert.equal(s.workAhead(r,s.vehicles[0]),0);
+  assert.equal(s.workAhead(r,s.vehicles[1]),s.duration(s.vehicles[0],r));
+  s.rebalance();
+  assert.equal(s.messages.length,0);
+});
+
+test('one truck cannot parallelise its own service across cranes or work through a forecast stop',()=>{
+  const s=new Shift(map,{quantity:1,script:false});
+  const r=s.byResource.get('central');
+  s.apply('forecast',[{at:100,wind:30,gust:40,visibility:9000},{at:500,wind:10,gust:12,visibility:9000}]);
+  assert.equal(s.servicePause(r,0,100),0);
+  assert.equal(s.servicePause(r,0,200),400+RESTART);
+  assert.equal(s.servicePause(r,1100,200),0);
+});
+
+test('coordination counts other inbound trucks once and respects a prior assignment until disruption',()=>{
+  const s=new Shift(map,{mode:'joint',quantity:2,script:false});
+  const [a,b]=s.vehicles;
+  for(const v of [a,b])Object.assign(v,{stage:'yard',phase:'driving',terminal:'central'});
+  b.redirects=1;
+  const calls=[];
+  s.terminalOptions=(v,loads)=>{
+    calls.push([v.id,loads.get('central')]);
+    return [{id:'central',reason:'closed'},{id:'west',finish:300,cost:10}];
+  };
+  s.rebalance();
+  assert.deepEqual(calls,[[a.id,b.spec.seconds]]);
+  s.apply('weather',{wind:21,gust:30,visibility:9000});
+  s.rebalance();
+  assert(s.messages.some(m=>m.vehicle===b.id&&m.order.action==='redirect'));
+});
+
+test('coordinated queues protect priority jobs, FIFO still respects arrival order',()=>{
+  const s=new Shift(map,{mode:'joint',quantity:2,script:false});
+  const [a,b]=s.vehicles;
+  Object.assign(a,{queuedAt:0,due:100,priority:40});
+  Object.assign(b,{queuedAt:1800,due:5000,priority:90});
+  s.t=1800;
+  assert(s.queueOrder(b,a)<0);
+  s.mode='baseline';
+  assert(s.queueOrder(b,a)>0);
 });
