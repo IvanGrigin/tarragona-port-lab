@@ -1,0 +1,12 @@
+# docker compose up --build   ->   http://localhost:8093
+services:
+  portlab:
+    build: .
+    ports:
+      - "8093:8093"
+    env_file: .env
+    volumes:
+      - portlab-data:/data
+    restart: unless-stopped
+volumes:
+  portlab-data: {}

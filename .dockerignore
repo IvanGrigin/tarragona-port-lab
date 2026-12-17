@@ -1,0 +1,8 @@
+docs/tickets
+.env
+.env.*
+!.env.example
+.git
+data
+server/server
+*.zip

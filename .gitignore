@@ -1,3 +1,5 @@
 .env
 .env.*
 tools/save-alert-token.sh
+!.env.example
+server/server

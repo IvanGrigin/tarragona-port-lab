@@ -6,6 +6,7 @@ Open `docs/index.html` in Chrome or Safari. The map, data, engine and interactio
 
 - The image is the public 2025 orthophoto from [ICGC](https://www.icgc.cat/es/Geoinformacion-i-mapas/Datos-y-productos/Imagen/Ortofoto-Territorial), CC BY 4.0, queried in ETRS89 / UTM zone 31N (EPSG:25831). The exact WMS request is in `data/simulator/orthophoto-url.txt`. A rectangle outside the image's survey coverage is masked in the viewer.
 - © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Combined extracts cover port roads and the Francolí and A-27 approaches. The build projects coordinates onto the same UTM grid and computes link lengths in metres. Traffic, distances, delays and service times use metres and seconds. Nodes and links are simplified as a centreline. The renderer does not invent connecting links.
+- Terminal names, cargo classes and the accreditation centre (D) follow the official plan of concessions and terminals (Port Tarragona, May 2025): Moll de Castella and Moll d’Aragó i Navarra for agri-food, the border inspection post (PIF) for inspections. D is placed approximately (±150 m). Seven cargo classes with their body type, service time and allowed terminals are listed in COAL-SHIFT.md.
 - Checkpoint label locations come from the [Port's official access map](https://www.porttarragona.cat/ca/port/situacio-accessos). Goods trucks enter through **Eix Transversal**. Moll de Reus and Moll de Llevant are shown for orientation only. The simulated control stops are on the inland OSM lift-gate nodes. Port-side yards, permitted vehicle path within private areas, cargo, loading and crane capacity are model assumptions. The PIF area is an official map location, with its simulator stop snapped to a connected road.
 - The model applies known OSM access, size tags, one-way links and supported via-node turns. Conditional restrictions, multisegment turn relations and the operational port clearance process are outside the demonstrated rule set.
 
@@ -34,3 +35,43 @@ Rebuild map data with Python and `pyproj` via `python3 build_sim_map.py`. The of
 [Published simulator](https://ivangrigin.github.io/tarragona-port-lab/) · [VPS and outbound Telegram alerts](DEPLOYMENT.md)
 
 [Scale, map, languages and alert-only Telegram](SCALE.md) · [Proofs in the public simulator](https://ivangrigin.github.io/tarragona-port-lab/models.html)
+
+## Run the backend yourself
+
+The Go service in `server/` serves the site from `docs/` and all APIs: team comments, carrier, dispatcher and gate accounts (`/api/cab/*`), the approach ETA and the API sandbox. State is kept in JSON files in one data folder, so no separate database is needed.
+
+**With Docker** (any machine with Docker or Colima):
+
+```sh
+cp .env.example .env          # demo codes for your own machine only
+docker compose up --build     # http://localhost:8093
+```
+
+Data survive restarts in the `portlab-data` volume; `docker compose down -v` removes them.
+
+**Without Docker** (Go 1.23+):
+
+```sh
+cp .env.example .env
+set -a; . ./.env; set +a
+cd server && PORTLAB_LISTEN=127.0.0.1:8093 PORTLAB_SITE=../docs PORTLAB_CABINET=/tmp/portlab-cabinet.json PORTLAB_COMMENTS=/tmp/portlab-comments.json go run .
+```
+
+Sign in on `carrier.html`, `dispatcher.html` or `gate.html` with the codes from `.env` (`ebre-local-demo`, `dispatch-local-demo`, `gate-local-demo`). A synthetic demo day is created on first start; the dispatcher can reset it.
+
+**Tests:**
+
+```sh
+(cd server && go test ./...)
+node --test test_*.cjs
+```
+
+| Setting | Purpose |
+|---|---|
+| `PORTLAB_KEY` | dispatcher key for journal sync and comment replies (32+ characters) |
+| `PORTLAB_TEAM_CODE` | code for the comments widget |
+| `PORTLAB_DISPATCH_CODE`, `PORTLAB_GATE_CODE`, `PORTLAB_CARRIER_CODES` | account codes; carriers as `id:code,id:code` |
+| `PORTLAB_CABINET`, `PORTLAB_COMMENTS`, `PORTLAB_JOURNAL` | data files |
+| `PORTLAB_ORIGIN` | the only other origin allowed to call the APIs (GitHub Pages); empty for local use |
+| `GOOGLE_ROUTES_KEY` | optional live traffic for the approach page |
+| `PORTLAB_ALERTS`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALERT_CHAT_ID` | optional outbound Telegram alerts |
