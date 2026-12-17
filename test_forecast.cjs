@@ -35,7 +35,7 @@ test('forecast with no bookings equals the baseline, bookings add their expected
 });
 
 test('demo series keeps each published monthly total',()=>{
-  const s=F.demoSeries(1),last=F.MONTHLY.at(-1);
+  const s=F.demoSeries(1),last=F.MONTHLY.filter(r=>r[0].startsWith('2025-')).at(-1);
   assert(Math.abs(s.reduce((a,[,c])=>a+c,0)-last[1])<1e-6);
 });
 

@@ -95,9 +95,9 @@
     return out;
   }
   // Demo hourly series: each month's entries spread over its days by weekday weight, then over hours by the assumed profile.
-  function demoSeries(months=3){
+  function demoSeries(months=12){
     const out=[];
-    for(const [month,entries,movements] of MONTHLY.slice(-months)){
+    for(const [month,entries,movements] of MONTHLY.filter(r=>r[0].startsWith('2025-')).slice(-months)){
       const total=entries??movements/2;
       const [y,mo]=month.split('-').map(Number);
       const start=Date.UTC(y,mo-1,1)/60000,end=Date.UTC(y,mo,1)/60000;
