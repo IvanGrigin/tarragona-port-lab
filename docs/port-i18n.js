@@ -1,6 +1,12 @@
 'use strict';
 const portLang=(()=>{try{const l=localStorage.getItem('portlab.language.v2');return ['en','es','ru'].includes(l)?l:'es';}catch{return 'es';}})();
 const PORT_T={
+"Conductor":["Driver", "Водитель"],
+"Ve en el móvil su pase, su franja y los avisos del puerto, por ejemplo cuándo salir del aparcamiento hacia el acceso.":["Sees the pass, the slot and messages from the port on a phone, for example when to leave the parking for the gate.", "Видит в телефоне пропуск, свой слот и сообщения порта, например когда выезжать с парковки к КПП."],
+"Terminal":["Terminal", "Терминал"],
+"Registra cuándo empieza y cuándo termina la carga de cada camión admitido.":["Records when loading starts and ends for every admitted truck.", "Отмечает, когда началась и когда закончилась погрузка каждой впущенной машины."],
+"Cinco vistas del mismo viaje":["Five views of one trip", "Пять кабинетов, один рейс"],
+"Abiertas para todos, sin código: cada visitante tiene su propio entorno de prueba, y con un enlace se abre el mismo en el móvil.":["Open to everyone, no code: each visitor gets their own sandbox, and a link opens the same one on a phone.", "Открыты для всех, без кода: у каждого посетителя своя песочница, и ссылкой можно открыть ту же на телефоне."],
 "Acceso de camiones": [
 "Truck access",
 "Въезд грузовиков"

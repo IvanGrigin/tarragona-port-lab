@@ -2,8 +2,10 @@
 const el=id=>document.getElementById(id);
 const roles=[
  ['carrier',tr('Transportista'),tr('Registra la flota, reserva una franja según la carga y entrega el pase al conductor tras la formación.')],
- ['dispatcher',tr('Despachador'),tr('Consulta la ocupación por terminal, las ausencias y los eventos de entrada y salida.')],
- ['gate',tr('Control de acceso'),tr('Comprueba matrícula o pase y registra la entrada y la salida en el mismo puesto.')]
+ ['driver',tr('Conductor'),tr('Ve en el móvil su pase, su franja y los avisos del puerto, por ejemplo cuándo salir del aparcamiento hacia el acceso.')],
+ ['gate',tr('Control de acceso'),tr('Comprueba matrícula o pase y registra la entrada y la salida en el mismo puesto.')],
+ ['terminal',tr('Terminal'),tr('Registra cuándo empieza y cuándo termina la carga de cada camión admitido.')],
+ ['dispatcher',tr('Despachador'),tr('Consulta la ocupación por terminal, las ausencias y los eventos de entrada y salida.')]
 ];
 let current=0,mobile=false;
 function showRole(i){
