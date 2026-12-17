@@ -87,6 +87,7 @@
     switch(kind){
       case 'wind': return Number.isFinite(value)&&value>=0&&value<=180;
       case 'weather': return validWeather(value);
+      case 'reserve': return Number.isInteger(value)&&value>0&&value<=500;
       case 'forecast': return Array.isArray(value)&&value.length>=1&&value.length<=48&&
         value.every(p=>Number.isInteger(p?.at)&&p.at>=0&&p.at<=86400&&validWeather(p));
       case 'crane': return typeof value==='boolean';
@@ -134,7 +135,7 @@
       this.pending=new Map();this.lastMessage=new Map();this.conversations=new Map();this.events=[];
       this.staging=map.origins.map(()=>[]);this.stagingCursor=map.origins.map(()=>0);this.staged=0;
       this.trees=new Map();this.edgeTail=new Map();this.edgeReverse=new Int32Array(map.edges.length).fill(-1);
-      this.sequence=0; this.closed=new Map(); this.edgeUsers=new Map(); this.cache=new Map();
+      this.sequence=0;this.nextSeq=0; this.closed=new Map(); this.edgeUsers=new Map(); this.cache=new Map();
       this.pin=new Map(map.terminals.map(t=>[t[0],t]));
       this.weather={wind:16,gust:16,visibility:10000};this.forecasts=[];this.vesselUntil=0; this.craneOff=false; this.maxQueue=0; this.cpuMs=0;
       this.resources=[
@@ -194,16 +195,38 @@
       for(const p of this.forecasts)if(p.at>this.t&&p.at<=time)w=p;
       return w;
     }
-    // Earliest time >= time at which r has capacity, given current state and announced forecast only.
-    availableFrom(r,time){
+    // Piecewise-constant service positions of r from now on, from current state and announced forecasts only.
+    capacityTimeline(r,vessel=true){
       const points=[{at:this.t,...this.weather},...this.forecasts.filter(p=>p.at>this.t)];
-      let red=r.alert==='red',free=r.alert==='recovery'?r.recoverUntil:this.t;
+      const cap=this.resourceCap(r),out=[];
+      let red=r.alert==='red',recoverUntil=r.alert==='recovery'?r.recoverUntil:null;
+      const push=(a,b,rate)=>{if(b>a)out.push([a,b,rate]);};
       for(let i=0;i<points.length;i++){
-        const start=points[i].at,end=points[i+1]?.at??Infinity;
-        if(this.alertRatio(r,points[i])>=1){red=true;continue;}
-        if(red){free=start+RESTART;red=false;}
-        const open=Math.max(free,start,time);
-        if(open<end)return open;
+        const start=points[i].at,end=points[i+1]?.at??Infinity,level=this.levelOf(this.alertRatio(r,points[i]));
+        if(level==='red'){push(start,end,0);red=true;recoverUntil=null;continue;}
+        if(red){recoverUntil=start+RESTART;red=false;}
+        const rate=level==='orange'?Math.ceil(cap/2):cap;
+        if(recoverUntil!==null&&recoverUntil>start){push(start,Math.min(end,recoverUntil),0);push(recoverUntil,end,rate);}
+        else push(start,end,rate);
+      }
+      if(vessel&&r.id==='navarra'&&this.vesselUntil>this.t)
+        return out.flatMap(([a,b,rate])=>b<=this.vesselUntil?[[a,b,0]]:a>=this.vesselUntil?[[a,b,rate]]:[[a,this.vesselUntil,0],[this.vesselUntil,b,rate]]);
+      return out;
+    }
+    // Earliest time >= time at which r has a free service position.
+    availableFrom(r,time,vessel=false){
+      for(const [a,b,rate] of this.capacityTimeline(r,vessel))if(rate>0&&b>time)return Math.max(a,time);
+      return Infinity;
+    }
+    // Time at which work (service-seconds) queued from `from` is cleared, integrating capacity over the timeline.
+    drainTime(r,work,from=this.t){
+      let left=work;
+      if(left<=0)return from;
+      for(const [a,b,rate] of this.capacityTimeline(r)){
+        if(b<=from||!rate)continue;
+        const begin=Math.max(a,from);
+        if(begin+left/rate<=b)return begin+left/rate;
+        left-=(b-begin)*rate;
       }
       return Infinity;
     }
@@ -221,7 +244,7 @@
       this.events.push({id:++this.sequence,t:this.t,type,title,detail,vehicle});
     }
     add({at=this.t,kind,terminal,due,origin,quiet=false}={}) {
-      const seq=this.vehicles.length;
+      const seq=this.nextSeq++;
       const kinds=['standard','grain','chilled','standard','inspection'];
       const type=kind||kinds[seq%kinds.length];
       const spec=vehicles[type];
@@ -313,6 +336,7 @@
         this.vesselUntil=this.t+Number(value);
         this.event('resource','Vaixell endarrerit',`Recepció a Navarra a les ${clock(this.vesselUntil)}`);
       }
+      if(kind==='reserve') this.nextSeq+=value;
       if(kind==='surge') for(let i=0;i<value;i++) this.add({at:this.t+i*13,quiet:i!==0});
       if(kind==='urgent') this.add({kind:'urgent',terminal:'central'});
       if(kind==='arrival') this.add({...value,due:this.t+value.deadline});
@@ -742,16 +766,10 @@
       return work;
     }
     waitEstimate(r,work,eta){
-      const cap=this.resourceCap(r);
-      if(!cap)return Infinity;
-      const open=this.availableFrom(r,this.t+eta),now=this.availableFrom(r,this.t);
-      if(!Number.isFinite(open))return Infinity;
-      const vessel=r.id==='navarra'?Math.max(0,this.vesselUntil-this.t):0;
-      const start=Number.isFinite(now)?Math.max(vessel,now-this.t):vessel;
-      // An orange level now or at arrival halves the service positions the queue drains through.
-      const half=r.alert==='orange'||this.alertAt(r,this.t+eta)==='orange';
-      const rate=half?Math.ceil(cap/2):cap;
-      return Math.max(0,start+work/rate-eta,open-this.t-eta);
+      if(!this.resourceCap(r))return Infinity;
+      const arrive=this.t+eta,cleared=this.drainTime(r,work);
+      const start=this.availableFrom(r,Math.max(arrive,cleared),true);
+      return Number.isFinite(start)?start-arrive:Infinity;
     }
     terminalOptions(v,loads){
       if(!v||v.manualHold||['out'].includes(v.stage)||['done','cancelled','staged','servicing'].includes(v.phase))return [];
@@ -786,6 +804,9 @@
         if(!out)return {id,reason:'No exit path'};
         const toExit=toYard+waiting+this.duration(v,r)+out.seconds;
         const gate=this.byResource.get('out'),exitWait=this.waitEstimate(gate,this.load(gate),toExit);
+        // A gate closed with no announced reopening has no finite completion: report it, never rank it.
+        if(!Number.isFinite(prefix))return {id,reason:'Control d’entrada tancat'};
+        if(!Number.isFinite(exitWait))return {id,reason:'Control de sortida tancat'};
         const finish=this.t+toExit+exitWait+this.duration(v,gate);
         const metres=prefixM+haul.metres+out.metres;
         const delay=Math.max(0,finish-v.due);
@@ -882,9 +903,15 @@
     recording.actions.forEach((a,index)=>{if(a.type==='external'&&INCIDENTS.has(a.kind))items.push({source:'manual',index,t:a.t,kind:a.kind,value:a.value});});
     return items.sort((a,b)=>a.t-b.t);
   }
+  // A removed demand incident still reserves its truck numbers, so later trucks and the orders sent to them keep their identity.
+  const demand={surge:v=>v,urgent:()=>1,arrival:()=>1};
   function withoutIncident(recording,item){
     const scenario=structuredClone(recording.scenario),actions=structuredClone(recording.actions);
-    if(item.source==='script')scenario.script.splice(item.index,1);else actions.splice(item.index,1);
+    const keep=demand[item.kind]?.(item.value);
+    if(item.source==='script'){
+      if(keep)scenario.script[item.index]=[item.t,'reserve',keep];else scenario.script.splice(item.index,1);
+    }else if(keep)actions[item.index]={...actions[item.index],kind:'reserve',value:keep};
+    else actions.splice(item.index,1);
     return {scenario,actions};
   }
   function impactRow(full,without){

@@ -214,3 +214,50 @@ test('arrival risk is reproducible, zero for a distant deadline, and fuel grows 
   assert(fuelLitres(v,10000,0)>fuelLitres(v,1000,0));
   assert(s.report().fuel>0&&s.report().co2>s.report().fuel);
 });
+
+test('removing a demand incident keeps the identifiers of later trucks and their orders',()=>{
+  const {incidentList,withoutIncident}=require('./docs/sim-engine.js');
+  const scenario={quantity:1,seconds:600,script:[[10,'urgent',1],[20,'surge',1]]};
+  const s=new Shift(map,{mode:'manual',scenario});
+  s.step(30);
+  const target=s.vehicles.find(v=>v.at>=20);
+  s.operator(target.id,{action:'priority',priority:99},{latency:2});
+  s.step(30);
+  const rec=s.recording(),urgent=incidentList(rec).find(i=>i.kind==='urgent');
+  const replay=new Shift(map,{mode:'manual',...withoutIncident(rec,urgent)});
+  replay.step(rec.cutoff);
+  const twin=replay.fleet.get(target.id);
+  assert(twin,'surge truck keeps its identifier');
+  assert.equal(twin.kind,target.kind);assert.equal(twin.priority,99);
+  assert.equal(replay.vehicles.some(v=>v.kind==='urgent'),false);
+});
+
+test('queue wait integrates a future stop and recovery during the queue itself',()=>{
+  const s=new Shift(map,{quantity:1,script:false});
+  const r=s.byResource.get('central');
+  s.apply('forecast',[{at:s.t+100,wind:30,gust:40,visibility:9000},{at:s.t+500,wind:10,gust:12,visibility:9000}]);
+  assert.equal(s.waitEstimate(r,400,0),500+RESTART+100);
+});
+
+test('fog closing the exit gives a reason instead of infinite options',()=>{
+  const s=new Shift(map,{quantity:1,script:false});
+  s.step(60);
+  const v=s.vehicles[0];
+  s.apply('weather',{wind:5,gust:6,visibility:150});
+  const options=s.terminalOptions(v);
+  assert(options.length>0);
+  for(const o of options){
+    assert(o.reason,'every option is flagged');
+    assert(!('finish' in o));
+  }
+});
+
+test('fog at the exit flags trucks already heading to a yard',()=>{
+  const s=new Shift(map,{quantity:1,script:false});
+  const v=s.vehicles[0];
+  while(v.stage!=='yard'&&s.t<3000)s.step();
+  s.apply('weather',{wind:5,gust:6,visibility:150});
+  const options=s.terminalOptions(v);
+  assert(options.length===3&&options.every(o=>o.reason));
+  assert(options.some(o=>o.reason==='Control de sortida tancat'));
+});

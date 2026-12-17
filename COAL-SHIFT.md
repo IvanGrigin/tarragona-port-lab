@@ -51,11 +51,11 @@ Default 111-vehicle dispatch scenario, fixed 10:00 cutoff, no manual orders. The
 |---|---:|---:|---:|---:|---:|---|
 | FIFO | 53 | 34.24 min | 591.9 km | 0 | €6,874 | 11:53:55 |
 | Local priority | 52 | 34.06 min | 592.3 km | 0 | €6,809 | 11:53:55 |
-| Coordination | 52 | 24.62 min | 925.0 km | 104 | €8,350 | 11:02:12 |
+| Coordination | 53 | 27.91 min | 794.5 km | 81 | €7,966 | 11:06:15 |
 
-Coordination lowers mean wait by 9.6 minutes and clears the backlog 52 minutes earlier. It drives 333.1 km more and makes 104 terminal changes, so under these tariffs its cost at the cutoff is €1,476 higher than FIFO. One high-priority job is overdue by the cutoff in each policy. The comparison does not imply a Pareto improvement.
+Coordination completes as many trucks as FIFO by 10:00, lowers mean wait by 6.3 minutes and clears the backlog 48 minutes earlier. It drives 202.6 km more and makes 81 terminal changes, so under these tariffs its cost at the cutoff is €1,092 higher than FIFO. One high-priority job is overdue by the cutoff in each policy. The comparison does not imply a Pareto improvement.
 
-Effect of the announced forecast on coordination, same events otherwise: with the forecast, 104 changes instead of 135, 58.8 km less driving and €355 lower cost, while mean wait rises from 22.22 to 24.62 minutes. Each earlier change raises the gain required for the next one (hysteresis of €18 per previous change), so no truck changes terminal more than three times in this run. A stricter rule tested on 17.12.2026, at most one change per truck unless its terminal is closed, gave 62 changes, €7,621 and 30.09 min mean wait: still costlier than FIFO and with less than half the waiting gain, so it was not adopted.
+Effect of the announced forecast on coordination, same events otherwise: with the forecast, 81 changes instead of 135, 189.3 km less driving and €739 lower cost, while mean wait rises from 22.22 to 27.91 minutes. Each earlier change raises the gain required for the next one (hysteresis of €18 per previous change). In this run 66 trucks change terminal, 14 of them more than once and none more than three times. Expected waiting integrates the announced capacity timeline, so a stop that begins while the existing queue is still being served is included. A stricter rule tested on 17.12.2026 with the earlier wait estimate, at most one change per truck unless its terminal is closed, gave 62 changes, €7,621 and 30.09 min mean wait: still costlier than FIFO, so it was not adopted.
 
 The per-vehicle comparison describes complete simulated trajectories at the same clock time. It does not isolate a causal route effect from queueing or progress through different stages. Road-closure recalculation targets paths using the closed way, and fixed-snapshot routing includes a distance penalty.
 

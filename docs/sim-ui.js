@@ -354,6 +354,8 @@ new ResizeObserver(sizeMap).observe(canvas);
 let customScenario=null,runId=0;
 function restart(){
   runId++;benchmarkRuns=null;$('comparison').hidden=true;$('distance-detail').hidden=true;$('category-detail').hidden=true;
+  impactRun++;$('impact-table').hidden=true;$('impact-table').replaceChildren();$('impact-state').textContent='';$('impact').disabled=false;
+  $('bench-state').textContent='';forecastStamp='';alternativesStamp='';
   const quantity=Number($('workload').value);
   sim=new Shift(portMap,{mode:$('policy').value,quantity,stress:quantity===10000,scenario:customScenario??undefined});
   spriteCache=null;forcePaint++;sessionId=globalThis.crypto?.randomUUID?.()||`shift-${Date.now()}-${Math.random()}`;
@@ -722,6 +724,7 @@ $('impact').onclick=async()=>{
       $('impact-state').textContent=`${i+1}/${items.length}`;
       rows.push({item,delta:PortSim.impactRow(full,await run(PortSim.withoutIncident(recording,item)))});
     }
+    if(id!==impactRun)return;
     const sign=(n,d=0)=>(n>0?'+':'')+n.toFixed(d);
     tableRows($('impact-table'),['Incidència','Completats','Espera mitjana (min)','Fora de termini','Hores de recurs perdudes','Cost simulat (€)'],
       rows.map(({item,delta})=>[incidentName(item),sign(delta.done),sign(delta.wait/60,1),sign(delta.late),sign(delta.lostHours,1),sign(delta.cost)]));

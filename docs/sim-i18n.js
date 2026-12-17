@@ -243,6 +243,8 @@ Anuncia previsió~Anunciar previsión~Announce forecast~Объявить про�
 Previsió per recurs~Previsión por recurso~Forecast by resource~Прогноз по ресурсам
 Recurs~Recurso~Resource~Ресурс
 Ara~Ahora~Now~Сейчас
+Control d’entrada tancat~Control de entrada cerrado~Entry gate closed~Въездной КПП закрыт
+Control de sortida tancat~Control de salida cerrado~Exit gate closed~Выездной КПП закрыт
 Risc màxim de retard~Riesgo máximo de retraso~Maximum late risk~Допустимый риск опоздания
 Recomanat dins del risc~Recomendado dentro del riesgo~Recommended within risk~Рекомендован в пределах риска
 El menys arriscat~El menos arriesgado~Lowest risk~Наименьший риск
