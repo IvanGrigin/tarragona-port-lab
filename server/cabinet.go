@@ -284,7 +284,19 @@ func (c *cabinet) save() error {
 	return os.Rename(c.path+".tmp", c.path)
 }
 
+// demoRoles are public sign-in codes, accepted only while PORTLAB_OPEN_DEMO=1 (open demo for jury and team).
+var demoRoles = map[string]role{
+	"demo-carrier":    {Kind: "carrier", Carrier: "ebre"},
+	"demo-dispatcher": {Kind: "dispatcher"},
+	"demo-gate":       {Kind: "gate"},
+}
+
+func openDemo() bool { return os.Getenv("PORTLAB_OPEN_DEMO") == "1" }
+
 func (c *cabinet) who(r *http.Request) (role, bool) {
+	if demo, ok := demoRoles[r.Header.Get("X-Role-Code")]; ok && openDemo() {
+		return demo, true
+	}
 	given := sha256.Sum256([]byte(r.Header.Get("X-Role-Code")))
 	found, out := 0, role{}
 	for k, v := range c.codes {
@@ -758,7 +770,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/cab/config", func(w http.ResponseWriter, r *http.Request) {
 		c.cors(w, r)
 		writeJSON(w, 200, map[string]any{"cargo": cargoClasses, "capacity": defaultCapacity, "gate": gateName,
-			"graceMinutes": int(slotGrace / time.Minute), "publicKey": c.publicJWK()})
+			"graceMinutes": int(slotGrace / time.Minute), "publicKey": c.publicJWK(), "open": openDemo()})
 	})
 	handle("GET /api/cab/me", "carrier dispatcher gate", func(w http.ResponseWriter, _ *http.Request, who role, _ time.Time) bool {
 		writeJSON(w, 200, who)
@@ -1434,7 +1446,11 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 	})
 
 	// The dispatcher can restore the synthetic demo day before a presentation.
-	handle("POST /api/cab/reset", "dispatcher", func(w http.ResponseWriter, _ *http.Request, _ role, _ time.Time) bool {
+	handle("POST /api/cab/reset", "dispatcher", func(w http.ResponseWriter, r *http.Request, _ role, _ time.Time) bool {
+		if _, demo := demoRoles[r.Header.Get("X-Role-Code")]; demo {
+			fail(w, http.StatusForbidden, "not available in the open demo")
+			return false
+		}
 		c.st.Visits, c.st.Events, c.st.Messages, c.st.Capacity, c.st.Seq = nil, nil, nil, map[string]int{}, 0
 		c.st.Companies, c.st.Drivers, c.st.Vehicles, c.st.Incidents = nil, nil, nil, nil
 		c.seed()

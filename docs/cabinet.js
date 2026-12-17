@@ -63,5 +63,17 @@
   const signOut=role=>store.del('portlab.cab.'+role);
   async function config(){const r=await fetch(BASE+'/config');if(!r.ok)throw new ApiError(r.status);return r.json();}
   const el=(tag,props={},kids=[])=>{const n=Object.assign(document.createElement(tag),props);n.append(...[].concat(kids).filter(k=>k!=null));return n;};
+  // Open demo (T-0039): while the server allows it, the sign-in form gets a one-tap button.
+  const demoRole=(location.pathname.match(/(carrier|dispatcher|gate)\.html$/)||[])[1];
+  if(demoRole)config().then(cfg=>{
+    const form=cfg.open&&document.getElementById('code')?.closest('form');
+    if(!form)return;
+    const label=()=>({en:'Enter without a code (demo)',es:'Entrar sin código (demo)',ru:'Войти без кода (демо)'})[lang];
+    const b=el('button',{type:'button',textContent:label()});
+    b.style.cssText='display:block;width:100%;min-height:48px;margin-top:12px;background:#ffab65;color:#18202a;border:0;border-radius:6px;font:inherit;font-weight:800;cursor:pointer';
+    b.onclick=async()=>{try{await signIn(demoRole,'demo-'+demoRole);location.reload();}catch(err){b.textContent=L('offline');}};
+    new MutationObserver(()=>{b.textContent=label();}).observe(document.documentElement,{attributeFilter:['lang']});
+    form.append(b);
+  }).catch(()=>{});
   root.Cabinet={BASE,L,add,setLang,lang:()=>lang,LANGS,api,signIn,signOut,session,config,fmtTime,fmtDate,fmtDateTime,madridHour,dayParam,el,ApiError,store};
 })(globalThis);
