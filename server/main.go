@@ -139,6 +139,8 @@ func auth(header, key string) bool {
 func routes(h *Hub, dir, key string, telegram bool) http.Handler {
 	mux := http.NewServeMux()
 	(&teamDesk{tasks: make(map[string]*Work)}).routes(mux, key)
+	team := os.Getenv("PORTLAB_TEAM_CODE")
+	newCommentBoard(os.Getenv("PORTLAB_COMMENTS"), team, key, env("PORTLAB_ORIGIN", "https://ivangrigin.github.io")).routes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprintln(w, `{"ok":true}`)
@@ -146,7 +148,7 @@ func routes(h *Hub, dir, key string, telegram bool) http.Handler {
 	mux.HandleFunc("GET /api/capabilities", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(map[string]bool{"alerts": telegram})
+		_ = json.NewEncoder(w).Encode(map[string]bool{"alerts": telegram, "comments": len(team) >= 8})
 	})
 	mux.HandleFunc("POST /api/sync", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
