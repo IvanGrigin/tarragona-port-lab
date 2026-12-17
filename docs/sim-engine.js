@@ -63,8 +63,9 @@
   };
   const phases = new Set(['scheduled','staged','driving','queued','servicing','hold','blocked','done','cancelled']);
   const standardEvents=[
-    [900,'ship',780],[1500,'closure',null],[1800,'surge',10],
-    [2400,'wind',23],[2700,'crane',true],[3600,'urgent',1],
+    [900,'ship',780],[1200,'forecast',[{at:2400,wind:23,gust:31,visibility:8000},{at:4500,wind:17,gust:23,visibility:10000}]],
+    [1500,'closure',null],[1800,'surge',10],
+    [2400,'weather',{wind:23,gust:31,visibility:8000}],[2700,'crane',true],[3600,'urgent',1],
     [4500,'wind',17],[4800,'crane',false]
   ];
   const defaultPriorities=Object.fromEntries(Object.entries(vehicles).map(([kind,v])=>[kind,v.priority]));
@@ -72,9 +73,18 @@
   // A vehicle is a priority vehicle when its current priority is at least 80, whatever its cargo class.
   const PRIORITY=80;
   const priorityLate=(v,t)=>v.phase!=='cancelled'&&v.priority>=PRIORITY&&(v.finished??t)>v.due;
+  // Alert levels. Thresholds are scenario assumptions, not port regulations.
+  const RESTART=600, GUST_FACTOR=1.35, VISIBILITY_LIMIT=200;
+  const LEVELS=['green','yellow','orange','red','recovery'];
+  const LEVEL_NAMES={green:'verd',yellow:'groc',orange:'taronja',red:'vermell',recovery:'recuperació'};
+  const validWeather=w=>!!w&&Number.isFinite(w.wind)&&w.wind>=0&&w.wind<=180&&Number.isFinite(w.gust)&&
+    w.gust>=w.wind&&w.gust<=250&&Number.isFinite(w.visibility)&&w.visibility>=10&&w.visibility<=50000;
   function validEvent(kind,value,map){
     switch(kind){
       case 'wind': return Number.isFinite(value)&&value>=0&&value<=180;
+      case 'weather': return validWeather(value);
+      case 'forecast': return Array.isArray(value)&&value.length>=1&&value.length<=48&&
+        value.every(p=>Number.isInteger(p?.at)&&p.at>=0&&p.at<=86400&&validWeather(p));
       case 'crane': return typeof value==='boolean';
       case 'ship': return Number.isInteger(value)&&value>=0&&value<=86400;
       case 'urgent': return value===1;
@@ -122,13 +132,14 @@
       this.trees=new Map();this.edgeTail=new Map();this.edgeReverse=new Int32Array(map.edges.length).fill(-1);
       this.sequence=0; this.closed=new Map(); this.edgeUsers=new Map(); this.cache=new Map();
       this.pin=new Map(map.terminals.map(t=>[t[0],t]));
-      this.wind=16; this.vesselUntil=0; this.craneOff=false; this.maxQueue=0; this.cpuMs=0;
+      this.weather={wind:16,gust:16,visibility:10000};this.forecasts=[];this.vesselUntil=0; this.craneOff=false; this.maxQueue=0; this.cpuMs=0;
       this.resources=[
         {id:'gate',label:'Eix · entrada',node:map.gates.entry,capacity:2},
         {id:'weigh',label:'Control documental + bàscula',node:map.gates.entry,capacity:2},
         ...map.terminals.map(([id,label,node,wind,capacity])=>({id,label,node,wind,capacity})),
         {id:'out',label:'Eix · sortida',node:map.gates.exit,capacity:2}
-      ].map(r=>({...r,active:[],queue:new Queue(),history:[],busy:0,loss:0}));
+      ].map(r=>({...r,active:[],queue:new Queue(),history:[],busy:0,loss:0,alert:null,wasRed:false,recoverUntil:null}));
+      this.updateAlerts();
       this.byResource=new Map(this.resources.map(r=>[r.id,r]));
       this.graph=Array.from({length:map.nodes.length},()=>[]);
       this.incoming=Array.from({length:map.nodes.length},()=>[]);
@@ -155,6 +166,49 @@
       this.replayTick();
     }
 
+    get wind(){return this.weather.wind;}
+    alertRatio(r,w=this.weather){
+      if(r.wind)return Math.max(w.wind/r.wind,w.gust/(GUST_FACTOR*r.wind));
+      if(['gate','weigh','out'].includes(r.id))return VISIBILITY_LIMIT/Math.max(1,w.visibility);
+      return 0;
+    }
+    levelOf(ratio){return ratio>=1?'red':ratio>=.9?'orange':ratio>=.8?'yellow':'green';}
+    updateAlerts(){
+      for(const r of this.resources){
+        let level=this.levelOf(this.alertRatio(r));
+        if(level==='red'){r.wasRed=true;r.recoverUntil=null;}
+        else if(r.wasRed){r.wasRed=false;r.recoverUntil=this.t+RESTART;}
+        if(r.recoverUntil!==null){if(this.t<r.recoverUntil)level='recovery';else r.recoverUntil=null;}
+        if(level!==r.alert){
+          if(r.alert)this.event('weather','Nivell d’alerta',`${r.label} · ${LEVEL_NAMES[level]}`);
+          r.alert=level;
+        }
+      }
+    }
+    forecastAt(time){
+      let w=this.weather;
+      for(const p of this.forecasts)if(p.at>this.t&&p.at<=time)w=p;
+      return w;
+    }
+    // Earliest time >= time at which r has capacity, given current state and announced forecast only.
+    availableFrom(r,time){
+      const points=[{at:this.t,...this.weather},...this.forecasts.filter(p=>p.at>this.t)];
+      let red=r.alert==='red',free=r.alert==='recovery'?r.recoverUntil:this.t;
+      for(let i=0;i<points.length;i++){
+        const start=points[i].at,end=points[i+1]?.at??Infinity;
+        if(this.alertRatio(r,points[i])>=1){red=true;continue;}
+        if(red){free=start+RESTART;red=false;}
+        const open=Math.max(free,start,time);
+        if(open<end)return open;
+      }
+      return Infinity;
+    }
+    alertAt(r,time){
+      if(time<=this.t)return r.alert;
+      const level=this.levelOf(this.alertRatio(r,this.forecastAt(time)));
+      if(level==='red')return 'red';
+      return this.availableFrom(r,time)>time?'recovery':level;
+    }
     random() {
       this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;
       return this.seed/4294967296;
@@ -208,7 +262,8 @@
       return {scenario:structuredClone(this.scenario),actions:structuredClone(this.actions),mode:this.mode,cutoff:this.t};
     }
     stopIntake(){
-      this.script=[];
+      // Overtime clearance: no new demand or new incidents, but weather keeps evolving and equipment repairs still finish.
+      this.script=this.script.filter(([,kind,value])=>['wind','weather','forecast'].includes(kind)||(kind==='crane'&&value===false));
       this.vehicles=this.vehicles.filter(v=>v.at<=this.t);
       this.horizon=this.t+14400;
     }
@@ -231,8 +286,20 @@
         }
       }
       if(kind==='wind'){
-        this.wind=Number(value);
+        this.weather={...this.weather,wind:Number(value),gust:Number(value)};
         this.event('weather','Actualització de vent',`${value} km/h · entrada d’escenari`);
+        this.updateAlerts();
+      }
+      if(kind==='weather'){
+        this.weather={wind:value.wind,gust:value.gust,visibility:value.visibility};
+        this.event('weather','Actualització meteorològica',`${value.wind}/${value.gust} km/h · ${(value.visibility/1000).toFixed(1)} km`);
+        this.updateAlerts();
+      }
+      if(kind==='forecast'){
+        const points=value.map(p=>({at:p.at,wind:p.wind,gust:p.gust,visibility:p.visibility}));
+        const times=new Set(points.map(p=>p.at));
+        this.forecasts=[...this.forecasts.filter(p=>!times.has(p.at)&&p.at>this.t),...points].sort((a,b)=>a.at-b.at);
+        this.event('weather','Previsió anunciada',`${clock(points[0].at)}–${clock(points.at(-1).at)} · ${Math.max(...points.map(p=>p.gust))} km/h`);
       }
       if(kind==='crane'){
         this.craneOff=Boolean(value);
@@ -307,7 +374,8 @@
           }
           if(action==='redirect'&&v.stage!=='out'&&this.compatible(v,terminal)&&v.terminal!==terminal) {
             const previous=v.terminal;
-            v.terminal=terminal;
+            v.terminal=terminal;v.redirects++;
+            if(m.order.decision)this.decisions.push({...structuredClone(m.order.decision),vehicle:v.id,appliedAt:this.t,source:m.source});
             if(v.stage==='yard') {
               this.byResource.get(previous).queue.remove(v);
               v.goal=this.pin.get(terminal)[2];
@@ -475,8 +543,10 @@
       return r.capacity;
     }
     capacityAt(r){
-      if((r.wind&&this.wind>=r.wind)||(r.id==='navarra'&&this.t<this.vesselUntil)) return 0;
-      return this.resourceCap(r);
+      if(r.id==='navarra'&&this.t<this.vesselUntil) return 0;
+      if(r.alert==='red'||r.alert==='recovery') return 0;
+      const cap=this.resourceCap(r);
+      return r.alert==='orange'?Math.ceil(cap/2):cap;
     }
     duration(v,r){
       if(r.id==='gate') return v.kind==='inspection'?95:47;
@@ -561,7 +631,8 @@
           users.add(v);this.edgeTail.set(next,v);
         }
         const e=this.map.edges[v.edge],users=this.edgeUsers.get(v.edge);
-        const speed=Math.min(e[4],55)/3.6/(1+.35*((users.size-1)/this.capacity(e))**2);
+        const sight=this.weather.visibility<300?.5:this.weather.visibility<1000?.8:1;
+      const speed=sight*Math.min(e[4],55)/3.6/(1+.35*((users.size-1)/this.capacity(e))**2);
         let advance=Math.min(e[3]-v.progress,speed*remaining);
         const leader=v.leader;
         if(leader?.edge===v.edge) advance=Math.min(advance,Math.max(0,leader.progress-v.progress-12));
@@ -582,6 +653,7 @@
           const [,kind,value]=this.script.shift();
           this.apply(kind,value);
         }
+        this.updateAlerts();
         this.handleRadio();
         if(this.stress) this.admit();
         for(const v of this.vehicles){
@@ -667,9 +739,15 @@
     }
     waitEstimate(r,work,eta){
       const cap=this.resourceCap(r);
-      if(!cap||(r.wind&&this.wind>=r.wind))return Infinity;
-      const available=r.id==='navarra'?Math.max(0,this.vesselUntil-this.t):0;
-      return Math.max(0,available+work/cap-eta);
+      if(!cap)return Infinity;
+      const open=this.availableFrom(r,this.t+eta),now=this.availableFrom(r,this.t);
+      if(!Number.isFinite(open))return Infinity;
+      const vessel=r.id==='navarra'?Math.max(0,this.vesselUntil-this.t):0;
+      const start=Number.isFinite(now)?Math.max(vessel,now-this.t):vessel;
+      // An orange level now or at arrival halves the service positions the queue drains through.
+      const half=r.alert==='orange'||this.alertAt(r,this.t+eta)==='orange';
+      const rate=half?Math.ceil(cap/2):cap;
+      return Math.max(0,start+work/rate-eta,open-this.t-eta);
     }
     terminalOptions(v,loads){
       if(!v||v.manualHold||['out'].includes(v.stage)||['done','cancelled','staged','servicing'].includes(v.phase))return [];
@@ -721,7 +799,9 @@
         const options=this.terminalOptions(v,loads);
         const current=options.find(x=>x.id===v.terminal);
         const best=options.filter(x=>!x.reason).sort((a,b)=>a.cost-b.cost)[0];
-        if(!best||best.id===v.terminal||(!(current?.reason)&&(!(current?.cost-best.cost>2)||best.finish>=current.finish)))continue;
+        // Hysteresis: each earlier change raises the gain needed for the next one, which damps oscillation.
+        const margin=2+this.scenario.costs.change*v.redirects;
+        if(!best||best.id===v.terminal||(!(current?.reason)&&(!(current?.cost-best.cost>margin)||best.finish>=current.finish)))continue;
         if(this.send(v.id,{action:'redirect',terminal:best.id,note:'Reequilibri de molles',
           decision:{at:this.t,from:v.terminal,to:best.id,options}}, {source:'Coordinació'})){
           v.nextRebalance=this.t+600;
@@ -776,7 +856,7 @@
         busyHours:this.resources.reduce((s,r)=>s+r.busy,0)/3600,computeMs:this.cpuMs};
     }
   }
-  const api={Shift,clock,vehicles,stages,validateScenario,defaultCosts,defaultPriorities};
+  const api={Shift,clock,vehicles,stages,validateScenario,defaultCosts,defaultPriorities,LEVELS,LEVEL_NAMES,RESTART};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   else root.PortSim=api;
 })(globalThis);

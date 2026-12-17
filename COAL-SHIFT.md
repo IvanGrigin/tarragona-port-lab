@@ -20,7 +20,7 @@ The formal reference is *Definició dels reptes del Port de Tarragona*, 17–18 
 - Each water tanker has a finite initial volume. A shared pump and fixed reserve constrain refills. Each mobile unit has a simulated fuel balance. A shared fuel bay prevents simultaneous refuelling. Fuel costs are charged to consumption once.
 - Three shifts have 12 nominal staff each. A bipartite augmenting-path match allocates qualified workers to simulated roles. At each step, the selected assignment is maximum cardinality for the current jobs and eligible staff. Fatigue, mandatory model rest, simulated absence and handover change eligibility or capacity. This is not a certified workforce roster. Haulage trucks represent contractors outside the 36 workers.
 - The planner enumerates reactive operations, early refills and a reserve worker combination. A feasible candidate is ranked by nominal cost within this finite set. This does not optimise all choices over the entire shift. A confirmed recommendation is held for up to 120 simulated minutes before automatic re-evaluation.
-- The road simulator uses separate event tapes for outside conditions and manual decisions. Strategy comparison freezes a common time, computes each report at that cutoff, and then models clearance of released work for up to four additional hours with no new arrivals or external incidents. An unfinished drain remains censored. Vehicle distance differences are shown for matching IDs; they combine routing, timing and completion effects. Predicted effects of applied redirects are recorded separately.
+- The road simulator uses separate event tapes for outside conditions and manual decisions. Strategy comparison freezes a common time, computes each report at that cutoff, and then models clearance of released work for up to four additional hours with no new arrivals or new incidents. Scheduled weather changes and equipment repairs still take effect during clearance. An unfinished drain remains censored. Vehicle distance differences are shown for matching IDs; they combine routing, timing and completion effects. Predicted effects of applied redirects are recorded separately.
 
 ## Reproducible demonstration results
 
@@ -45,12 +45,20 @@ Open `docs/challenges.html` to choose a challenge. Coal operation incidents and 
 
 ## Road experiment at a separate dispatch cutoff
 
-Default 111-vehicle dispatch scenario, fixed 10:00 cutoff, no manual orders. Overtime clearance suppresses further arrivals. Costs are hypothetical.
+Default 111-vehicle dispatch scenario, fixed 10:00 cutoff, no manual orders. The scenario announces a forecast at 08:20 for the 08:40 gusts and the 09:15 easing. Overtime clearance suppresses further arrivals. Costs are hypothetical (€1.10/km, €36 per waiting hour, €64 per late hour weighted by priority, €18 per terminal change).
 
-| Policy | Completed by 10:00 | Mean wait | Total distance | Cost at cutoff | Backlog cleared |
-|---|---:|---:|---:|---:|---|
-| FIFO | 62 | 28.85 min | 621.9 km | €5,838 | 11:43:55 |
-| Local priority | 62 | 29.19 min | 618.5 km | €5,891 | 11:43:55 |
-| Coordination | 62 | 18.23 min | 970.4 km | €5,331 | 10:56:36 |
+| Policy | Completed by 10:00 | Mean wait | Total distance | Terminal changes | Cost at cutoff | Backlog cleared |
+|---|---:|---:|---:|---:|---:|---|
+| FIFO | 53 | 34.24 min | 591.9 km | 0 | €6,874 | 11:53:55 |
+| Local priority | 52 | 34.06 min | 592.3 km | 0 | €6,809 | 11:53:55 |
+| Coordination | 52 | 24.62 min | 925.0 km | 104 | €8,350 | 11:02:12 |
 
-The coordinated policy benefits under these rates but incurs about 348.5 extra km against FIFO. One high-priority job is overdue by the cutoff in each policy. The per-vehicle comparison describes complete simulated trajectories at the same clock time. It does not isolate a causal route effect from queueing or progress through different stages. Road-closure recalculation now targets paths using the closed way, and fixed-snapshot routing includes a distance penalty.
+Coordination lowers mean wait by 9.6 minutes and clears the backlog 52 minutes earlier. It drives 333.1 km more and makes 104 terminal changes, so under these tariffs its cost at the cutoff is €1,476 higher than FIFO. One high-priority job is overdue by the cutoff in each policy. The comparison does not imply a Pareto improvement.
+
+Effect of the announced forecast on coordination, same events otherwise: with the forecast, 104 changes instead of 135, 58.8 km less driving and €355 lower cost, while mean wait rises from 22.22 to 24.62 minutes. Each earlier change raises the gain required for the next one (hysteresis of €18 per previous change), so no truck changes terminal more than three times in this run.
+
+The per-vehicle comparison describes complete simulated trajectories at the same clock time. It does not isolate a causal route effect from queueing or progress through different stages. Road-closure recalculation targets paths using the closed way, and fixed-snapshot routing includes a distance penalty.
+
+## Weather alert levels in the road simulator
+
+Each resource has its own level from its own limits: terminals use wind and gust (gust limit 1.35 × the wind limit), gates use visibility (200 m). Yellow from 80 % of a limit, orange from 90 % with half the service positions, red at the limit with none, then 10 minutes of recovery before work resumes. Visibility below 1 km slows trucks by 20 %, below 300 m by half. Started services keep their remaining time. The planner sees only forecasts already announced, and the alternatives panel uses them to estimate when a terminal reopens. These thresholds are demonstration values, not Port regulations.

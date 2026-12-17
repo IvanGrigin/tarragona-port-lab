@@ -450,6 +450,9 @@ $('reset').onclick=restart;
 $('policy').onchange=restart;
 $('workload').onchange=()=>{customScenario=null;restart();};
 $('wind').onclick=()=>sim.external('wind',sim.wind>=20?16:24);
+$('gust').onclick=()=>{const w=sim.weather;sim.external('weather',w.gust>=30?{...w,wind:Math.min(w.wind,16),gust:Math.min(w.wind,16)}:{...w,wind:Math.max(w.wind,18),gust:32});};
+$('fog').onclick=()=>{const w=sim.weather;sim.external('weather',{...w,visibility:w.visibility<500?10000:150});};
+$('announce').onclick=()=>sim.external('forecast',[{at:sim.t+1800,wind:23,gust:33,visibility:7000},{at:sim.t+4200,wind:15,gust:20,visibility:10000}]);
 $('crane').onclick=()=>sim.external('crane',!sim.craneOff);
 $('ship').onclick=()=>sim.external('ship',780);
 $('add').onclick=()=>sim.external('urgent',1);
@@ -461,7 +464,8 @@ function updatePanel(){
   $('active').textContent=stats.active;
   $('done').textContent=stats.done;
   $('staged').textContent=stats.staged;
-  $('wind-state').textContent=`${sim.wind} km/h`;
+  const w=sim.weather;
+  $('wind-state').textContent=`${w.wind}/${w.gust} km/h · ${(w.visibility/1000).toFixed(1)} km`;
   const query=$('fleet-search').value.trim().toUpperCase();
   const marker=`${stats.released}:${selected}:${query}:${PortLanguage.current()}`;
   if(marker!==lastFleet){
@@ -510,7 +514,8 @@ function renderSchedule(){
     row.className='resource';track.className='timeline';count.className='num';
     label.textContent=L(resource.label);
     const cap=sim.capacityAt(resource);
-    count.textContent=`${resource.queue.length} ${L('cua')} · ${cap}/${resource.capacity}`;
+    count.textContent=`${resource.queue.length} ${L('cua')} · ${cap}/${resource.capacity} · ${L(PortSim.LEVEL_NAMES[resource.alert])}`;
+    row.dataset.alert=resource.alert;
     function bar(start,end,lane,cls,id){
       if(end<=from||start>=from+window) return;
       const l=Math.max(0,(start-from)/window*100),r=Math.min(100,(end-from)/window*100);
@@ -527,6 +532,21 @@ function renderSchedule(){
     row.append(label,track,count);return row;
   });
   $('resources').replaceChildren(...rows);
+  renderForecast();
+}
+let forecastStamp='';
+function renderForecast(){
+  const offsets=[0,1800,3600,10800];
+  const stamp=`${Math.floor(sim.t/30)}:${sim.sequence}:${PortLanguage.current()}`;
+  if(stamp===forecastStamp)return;
+  forecastStamp=stamp;
+  tableRows($('forecast-table'),['Recurs','Ara','+30 min','+1 h','+3 h'],sim.resources.map(r=>[
+    L(r.label),...offsets.map(dt=>L(PortSim.LEVEL_NAMES[sim.alertAt(r,sim.t+dt)]))
+  ]));
+  for(const row of $('forecast-table').tBodies[0].rows)for(const [i,cell] of [...row.cells].entries())if(i){
+    const level=Object.keys(PortSim.LEVEL_NAMES).find(k=>L(PortSim.LEVEL_NAMES[k])===cell.textContent);
+    cell.dataset.alert=level;
+  }
 }
 function renderLogs(){
   lastVersion=sim.sequence;

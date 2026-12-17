@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {Shift}=require('./docs/sim-engine.js');
+const {Shift,RESTART}=require('./docs/sim-engine.js');
 const map=vm.runInNewContext(fs.readFileSync('docs/sim-map.js','utf8')+'\nportMap');
 
 test('positions lie on the exact centreline and have metre-based motion',()=>{
@@ -54,7 +54,40 @@ test('yard service cannot advance in a wind outage',()=>{
   const old=item.remaining;
   s.step(60);assert.equal(item.remaining,old);assert.equal(s.capacityAt(resource),0);
   s.apply('wind',10);
-  s.step(1);assert.equal(item.remaining,old-1);
+  assert.equal(resource.alert,'recovery');
+  s.step(RESTART-1);assert.equal(item.remaining,old);assert.equal(s.capacityAt(resource),0);
+  s.step(1);assert.equal(resource.alert,'green');assert.equal(item.remaining,old-1);
+});
+
+test('gusts alone trigger red, orange halves capacity, and visibility closes the gate',()=>{
+  const s=new Shift(map,{quantity:1,script:false});
+  const central=s.byResource.get('central');
+  s.apply('weather',{wind:12,gust:30,visibility:9000});
+  assert.equal(central.alert,'red');assert.equal(s.capacityAt(central),0);
+  s.apply('weather',{wind:19,gust:19,visibility:9000});
+  assert.equal(central.alert,'recovery');
+  s.step(RESTART);
+  assert.equal(central.alert,'orange');assert.equal(s.capacityAt(central),1);
+  s.apply('weather',{wind:5,gust:6,visibility:150});
+  assert.equal(s.byResource.get('gate').alert,'red');
+});
+
+test('only an announced forecast moves the coordinated terminal choice ahead of a restriction',()=>{
+  const decide=announce=>{
+    const s=new Shift(map,{mode:'joint',quantity:1,script:false});
+    const v=s.vehicles[0];v.terminal='central';v.kind='standard';
+    while(v.stage!=='yard'&&s.t<3000)s.step();
+    const arrival=s.terminalOptions(v).find(o=>o.id==='central').arrival;
+    const storm=[{at:arrival-30,wind:22,gust:28,visibility:9000},{at:arrival+2400,wind:10,gust:12,visibility:9000}];
+    if(announce)s.apply('forecast',storm);
+    else s.script=[[storm[0].at+1,'weather',storm[0]]];
+    const options=s.terminalOptions(v);
+    return {central:options.find(o=>o.id==='central'),best:options.filter(o=>!o.reason).sort((a,b)=>a.cost-b.cost)[0]};
+  };
+  const blind=decide(false),told=decide(true);
+  assert.equal(blind.best.id,'central');
+  assert.notEqual(told.best.id,'central');
+  assert(told.central.waiting>=2400);
 });
 
 test('fixed replay policies use the same arrivals and hard resource limits',()=>{
@@ -140,4 +173,15 @@ test('a standard truck raised to priority 95 counts as a late priority vehicle',
   assert.equal(s.report().priorityLate,1);
   v.priority=40;
   assert.equal(s.summary().lateUrgent,0);
+});
+
+test('an applied redirect is counted and its decision record is kept',()=>{
+  const s=new Shift(map,{quantity:1,script:false});
+  s.step(3);
+  const v=s.vehicles[0],from=v.terminal,to=from==='central'?'navarra':'central';
+  s.send(v.id,{action:'redirect',terminal:to,decision:{at:s.t,from,to,options:[]}},{latency:2});
+  s.step(3);
+  assert.equal(v.terminal,to);assert.equal(v.redirects,1);
+  assert.equal(s.report().redirects,1);
+  assert.deepEqual(s.decisions.map(d=>[d.vehicle,d.from,d.to]),[[v.id,from,to]]);
 });

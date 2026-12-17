@@ -30,3 +30,6 @@ footer{padding:10px clamp(14px,2.5vw,36px) 24px;color:var(--muted);display:flex;
 .vehicle-options{margin:9px 0;font-size:.83rem}.terminal-option{padding:7px 0;border-bottom:1px solid var(--line);font-size:.77rem}.terminal-option strong{display:block}.terminal-option button{margin-top:4px}
 #distance-detail,#category-detail{margin-top:9px}.top .math-link:first-of-type{color:var(--orange)}
 @media(max-width:520px){.top nav a.showcase-link{display:inline}}
+
+.resource[data-alert=yellow] .num{color:#f3d36b}.resource[data-alert=orange] .num{color:var(--orange)}.resource[data-alert=red] .num{color:var(--red)}.resource[data-alert=recovery] .num{color:var(--blue)}
+.forecast-title{margin:12px 0 4px;font-size:.9rem}.forecast-table{font-size:.76rem}.forecast-table td[data-alert=green]{color:#7fd88f}.forecast-table td[data-alert=yellow]{color:#f3d36b}.forecast-table td[data-alert=orange]{color:var(--orange)}.forecast-table td[data-alert=red]{color:var(--red);font-weight:700}.forecast-table td[data-alert=recovery]{color:var(--blue)}

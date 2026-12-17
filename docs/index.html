@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tarragona Port Lab | Centre de control</title>
 <meta name="description" content="Simulador de trànsit i operacions del Port de Tarragona.">
-<link rel="stylesheet" href="sim.css?v=coal1">
-<script defer src="sim-i18n.js?v=coal1"></script>
+<link rel="stylesheet" href="sim.css?v=t11">
+<script defer src="sim-i18n.js?v=t11"></script>
 <script defer src="sim-map.js"></script>
-<script defer src="sim-engine.js?v=t10"></script>
-<script defer src="sim-ui.js?v=coal1"></script>
+<script defer src="sim-engine.js?v=t11"></script>
+<script defer src="sim-ui.js?v=t11"></script>
 </head>
 <body>
 <header class="top">
@@ -59,7 +59,7 @@
   <section class="incident-bar" aria-label="Escenari i incidències">
     <div><small>Vent al torn</small><strong id="wind-state">16 km/h</strong></div>
     <div class="incident-actions">
-      <button id="wind" type="button">Vent fort</button><button id="crane" type="button">Avaria de grua</button>
+      <button id="wind" type="button">Vent fort</button><button id="gust" type="button">Ràfegues</button><button id="fog" type="button">Boira</button><button id="announce" type="button">Anuncia previsió</button><button id="crane" type="button">Avaria de grua</button>
       <button id="ship" type="button">Retarda el vaixell</button><button id="add" type="button">+ Camió urgent</button>
       <button id="batch" type="button">Envia un nou càlcul de ruta</button>
     </div>
@@ -69,6 +69,9 @@
   <div class="lower">
     <section class="panel" aria-labelledby="schedule-title"><div class="panel-head tight"><p class="kicker">Recursos</p><h2 id="schedule-title">Operacions i cues</h2></div>
       <div id="resources"></div><p class="fine">Barres de treball sobre una finestra mòbil de 30 minuts. Estimacions condicionades a vent, avaries i cues actuals.</p>
+      <h3 class="forecast-title">Previsió per recurs</h3>
+      <div class="table-wrap"><table id="forecast-table" class="forecast-table"></table></div>
+      <p class="fine">Llindars de demostració. Vermell: capacitat zero. Taronja: meitat. Recuperació: 10 min de represa. Només es fa servir la previsió ja anunciada.</p>
     </section>
     <section class="panel" id="journal" aria-labelledby="log-title"><div class="panel-head tight"><p class="kicker">Traçabilitat</p><h2 id="log-title">Registre d’esdeveniments</h2></div>
       <div class="toolbar"><label class="sr" for="filter">Filtra el registre</label><select id="filter"><option value="">Tots</option><option value="radio">Ràdio</option><option value="road">Trànsit</option><option value="weather">Vent</option><option value="service">Operacions</option></select><button id="export" type="button">Exporta JSON</button></div>

@@ -55,7 +55,7 @@ Nota per al conductor~Nota para el conductor~Note for the driver~Заметка 
 opcional~opcional~optional~необязательно
 Ex. Espera la confirmació del moll~Ej. Espera la confirmación del muelle~E.g. wait for quay confirmation~Например, дождись подтверждения причала
 Envia l’ordre~Enviar orden~Send order~Отправить команду
-Vent al torn~Viento del turno~Wind this shift~Ветер в смене
+Vent al torn~Viento / rachas · visibilidad~Wind / gusts · visibility~Ветер / порывы · видимость
 Escenari i incidències~Escenario e incidentes~Scenario and incidents~Сценарий и события
 Vent fort~Viento fuerte~High wind~Сильный ветер
 Avaria de grua~Avería de grúa~Crane outage~Отказ крана
@@ -229,6 +229,24 @@ Decisió~Decisión~Decision~Решение
 Categoria~Categoría~Category~Категория
 Tall de la comparació~Corte de comparación~Comparison cutoff~Момент сравнения
 Executant quatre repeticions…~Ejecutando cuatro repeticiones…~Running four replays…~Воспроизводятся четыре прогона…
+Nivell d’alerta~Nivel de alerta~Alert level~Уровень тревоги
+Actualització meteorològica~Actualización meteorológica~Weather update~Обновление погоды
+Previsió anunciada~Previsión anunciada~Forecast announced~Объявлен прогноз
+verd~verde~green~зелёный
+groc~amarillo~yellow~жёлтый
+taronja~naranja~orange~оранжевый
+vermell~rojo~red~красный
+recuperació~recuperación~recovery~восстановление
+Ràfegues~Rachas~Gusts~Порывы
+Boira~Niebla~Fog~Туман
+Anuncia previsió~Anunciar previsión~Announce forecast~Объявить прогноз
+Previsió per recurs~Previsión por recurso~Forecast by resource~Прогноз по ресурсам
+Recurs~Recurso~Resource~Ресурс
+Ara~Ahora~Now~Сейчас
++30 min~+30 min~+30 min~+30 мин
++1 h~+1 h~+1 h~+1 ч
++3 h~+3 h~+3 h~+3 ч
+Llindars de demostració. Vermell: capacitat zero. Taronja: meitat. Recuperació: 10 min de represa. Només es fa servir la previsió ja anunciada.~Umbrales de demostración. Rojo: capacidad cero. Naranja: mitad. Recuperación: 10 min de rearranque. Solo se usa la previsión ya anunciada.~Demonstration thresholds. Red: zero capacity. Orange: half. Recovery: 10 min restart. Only forecasts already announced are used.~Пороги заданы для демонстрации. Красный: работа остановлена. Оранжевый: половина мощности. Восстановление: 10 минут на перезапуск. Используется только уже объявленный прогноз.
 
 `;
   const codes=['source','es','en','ru'];
