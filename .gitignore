@@ -1,0 +1,3 @@
+.env
+.env.*
+tools/save-alert-token.sh

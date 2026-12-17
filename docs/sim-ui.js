@@ -1,22 +1,48 @@
 'use strict';
 
 const $=id=>document.getElementById(id);
-const {Shift,clock,vehicles,stages}=PortSim;
+const {Shift,clock,stages}=PortSim;
+const L=PortLanguage.text, D=PortLanguage.detail;
+const lang=$('language');
+lang.value=PortLanguage.current();
+PortLanguage.apply(lang.value);
 const canvas=$('map'), ctx=canvas.getContext('2d');
 const layer=document.createElement('canvas'), base=layer.getContext('2d');
 const ortho=new Image();
 ortho.src='tarragona-ortho.jpg';
 let sim, running=false, timeCarry=0, selected='TG-001', hovered=null, last=performance.now();
-let lastPanel=-1, lastVersion=-1, lastFleet='', baseDirty=true, bridgeKey='', bridgeBusy=false, syncedId=0, commandAck=0;
-let width=0,height=0,dpr=1, roadMode=false, pointer=null;
+let lastPanel=-1,lastVersion=-1,lastFleet='',baseDirty=true,bridgeKey='',bridgeBusy=false,syncedId=0;
+let lastDraw='',spriteCache=null,detailTimer,detailTile=null,detailKey='';
+let forcePaint=0,sessionId='';
+let width=0,height=0,dpr=1, roadMode=false, pointer=null, pinch=null,lastConversation='';
+const touches=new Map();
 let view={x:3320,y:3560,z:0};
 const mapW=portMap.bbox[2]-portMap.bbox[0], mapH=portMap.bbox[3]-portMap.bbox[1];
 const stack=new Map();
+const roadGrid=new Map(),cellSize=128;
+function gridKey(x,y){return `${x}:${y}`;}
+function gridRange(minX,minY,maxX,maxY,fn){
+  for(let x=Math.floor(minX/cellSize);x<=Math.floor(maxX/cellSize);x++)
+    for(let y=Math.floor(minY/cellSize);y<=Math.floor(maxY/cellSize);y++)fn(gridKey(x,y));
+}
+portMap.edges.forEach(([a,b],i)=>{
+  const A=portMap.nodes[a], B=portMap.nodes[b];
+  gridRange(Math.min(A[0],B[0]),Math.min(A[1],B[1]),Math.max(A[0],B[0]),Math.max(A[1],B[1]),key=>{
+    if(!roadGrid.has(key)) roadGrid.set(key,[]);
+    roadGrid.get(key).push(i);
+  });
+});
+function nearbyRoads(x1,y1,x2,y2){
+  const [minX,maxY]=world(x1,y1),[maxX,minY]=world(x2,y2);
+  const items=new Set();
+  gridRange(minX,minY,maxX,maxY,key=>roadGrid.get(key)?.forEach(i=>items.add(i)));
+  return items;
+}
 const color=v=>v.priority>=70?'#ffab65':v.phase==='queued'?'#f5f8fe':'#7fcaff';
-const shown=v=>!['scheduled','done','cancelled'].includes(v.phase);
+const shown=v=>!['scheduled','staged','done','cancelled'].includes(v.phase);
 const status={scheduled:'Programat',driving:'En ruta',queued:'En cua',servicing:'En servei',hold:'Aturat',blocked:'Ruta tallada',done:'Completat',cancelled:'Cancel·lat'};
 const [dest, fleet]=[$('destination'),$('fleet')];
-dest.replaceChildren(...portMap.terminals.map(t=>new Option(t[1],t[0])));
+dest.replaceChildren(...portMap.terminals.map(t=>new Option(L(t[1]),t[0])));
 $('policy').value='manual';
 
 function xy([x,y]){return [width/2+(x-view.x)*view.z,height/2-(y-view.y)*view.z];}
@@ -27,26 +53,48 @@ function sizeMap(){
   dpr=Math.min(2,window.devicePixelRatio||1);
   canvas.width=layer.width=Math.round(width*dpr);
   canvas.height=layer.height=Math.round(height*dpr);
-  if(!view.z) view.z=width/4800;
-  baseDirty=true;
+  if(!view.z) view.z=width/3950;
+  baseDirty=true;scheduleTile();
 }
 function resetCamera(){
   view={x:mapW/2,y:mapH/2,z:Math.min(width/mapW,height/mapH)*.96};
-  baseDirty=true;
+  baseDirty=true;scheduleTile();
 }
 function zoom(factor,x=width/2,y=height/2){
   const before=world(x,y);
-  view.z=Math.max(Math.min(width/mapW,height/mapH)*.68,Math.min(3,view.z*factor));
+  view.z=Math.max(Math.min(width/mapW,height/mapH)*.68,Math.min(width/7,view.z*factor));
   const after=world(x,y);
   view.x+=before[0]-after[0];view.y+=before[1]-after[1];
-  baseDirty=true;
+  baseDirty=true;scheduleTile();
+}
+function scheduleTile(){
+  clearTimeout(detailTimer);
+  if(location.protocol==='file:'||!width||view.z<.72||view.z>9)return;
+  detailTimer=setTimeout(()=>{
+    const [left,top]=world(-80,-80),[right,bottom]=world(width+80,height+80);
+    const box=[left,bottom,right,top].map(x=>Math.round(x/8)*8);
+    const key=box.join(':');
+    if(key===detailKey)return;
+    detailKey=key;
+    const metres=box[2]-box[0],northing=box[3]-box[1];
+    if(metres<=0||northing<=0)return;
+    const scale=Math.min(4,1600/metres,1600/northing);
+    const bbox=box.map((v,i)=>v+portMap.bbox[i%2]);
+    const query=new URLSearchParams({SERVICE:'WMS',VERSION:'1.3.0',REQUEST:'GetMap',
+      LAYERS:'ortofoto_25cm_color_2025',STYLES:'',CRS:'EPSG:25831',BBOX:bbox.join(','),
+      WIDTH:Math.max(1,Math.round(metres*scale)),HEIGHT:Math.max(1,Math.round(northing*scale)),FORMAT:'image/jpeg'});
+    const img=new Image();
+    img.onload=()=>{if(key===detailKey){detailTile={img,box};baseDirty=true;}};
+    img.onerror=()=>{if(key===detailKey)detailKey='';};
+    img.src='https://geoserveis.icgc.cat/servei/catalunya/orto-territorial/wms?'+query;
+  },210);
 }
 function mapBase(){
   if(!baseDirty||!width) return;
   baseDirty=false;
   base.setTransform(dpr,0,0,dpr,0,0);
   base.fillStyle='#132a3e';base.fillRect(0,0,width,height);
-  if(ortho.complete&&ortho.naturalWidth){
+  if(view.z<9&&ortho.complete&&ortho.naturalWidth){
     const [x,y]=xy([0,mapH]);
     const imageW=mapW*view.z,imageH=mapH*view.z;
     base.save();
@@ -57,16 +105,45 @@ function mapBase(){
     base.clip('evenodd');
     base.drawImage(ortho,x,y,imageW,imageH);
     base.restore();
+    if(detailTile) {
+      const [l,b,r,t]=detailTile.box,[px,py]=xy([l,t]);
+      base.drawImage(detailTile.img,px,py,(r-l)*view.z,(t-b)*view.z);
+    }
     base.fillStyle='#0b1c2a43';base.fillRect(0,0,width,height);
   }
-  base.beginPath();
-  for(const [a,b,,,,priv] of portMap.edges){
-    if(priv&&view.z<.18) continue;
-    const A=xy(portMap.nodes[a]),B=xy(portMap.nodes[b]);
-    if((A[0]<0&&B[0]<0)||(A[1]<0&&B[1]<0)||(A[0]>width&&B[0]>width)||(A[1]>height&&B[1]>height)) continue;
-    base.moveTo(...A);base.lineTo(...B);
+  const roads=nearbyRoads(-width*.55,-width*.55,width*1.55,height+width*.55);
+  const seen=new Set(),features=[];
+  for(const i of roads){
+    const [a,b,w,,,priv,lanes]=portMap.edges[i];
+    if(priv&&view.z<.18)continue;
+    const key=a<b?`${a}:${b}`:`${b}:${a}`;
+    if(seen.has(key))continue;
+    seen.add(key);
+    const effective=Math.max(lanes,sim.edgeReverse[i]>=0?2:1);
+    features.push([xy(portMap.nodes[a]),xy(portMap.nodes[b]),effective,priv]);
   }
-  base.strokeStyle=view.z>.35?'#c9e6ff5e':'#c9e6ff3b';base.lineWidth=view.z>.35?1.15:.8;base.stroke();
+  const close=view.z>=1.8;
+  function paintRoads(stroke,weight,dash=[],multilane=false){
+    base.strokeStyle=stroke;base.lineCap=dash.length?'butt':'round';base.setLineDash(dash);
+    if(!close){
+      base.lineWidth=weight;base.beginPath();
+      for(const [a,b] of features){base.moveTo(...a);base.lineTo(...b);}
+      base.stroke();
+    }else{
+      for(const [a,b,lanes] of features){
+        if(multilane&&lanes<2)continue;
+        base.lineWidth=weight>1?(lanes*3.25+weight-2)*view.z:Math.max(1,view.z*.10);
+        base.beginPath();base.moveTo(...a);base.lineTo(...b);base.stroke();
+      }
+    }
+    base.setLineDash([]);
+  }
+  if(close){
+    if(view.z>=9){base.fillStyle='#152333';base.fillRect(0,0,width,height);}
+    paintRoads('#8d9ba4',3.3);
+    paintRoads('#313f4b',2);
+    paintRoads('#e4e6d9',.1,[2.7*view.z,5.4*view.z],true);
+  } else paintRoads(view.z>.35?'#c9e6ff5e':'#c9e6ff3b',view.z>.35?1.15:.8);
 }
 function polyline(points,stroke,lineWidth,dash=[]){
   if(points.length<2) return;
@@ -97,31 +174,48 @@ function drawMap(){
   if(sim.closed.size){
     for(const [a,b,way] of portMap.edges) if(sim.closed.has(way)) polyline([xy(portMap.nodes[a]),xy(portMap.nodes[b])],'#ff6c73',4,[5,3]);
   }
-  const picked=sim.vehicles.find(v=>v.id===selected);
+  const picked=sim.fleet.get(selected);
   if(picked&&shown(picked)){
     const path=[xy(sim.position(picked))];
     if(picked.edge!==null) path.push(xy(portMap.nodes[portMap.edges[picked.edge][1]]));
-    for(const i of picked.route) path.push(xy(portMap.nodes[portMap.edges[i][1]]));
+    for(const i of picked.route.slice(picked.routeCursor||0)) path.push(xy(portMap.nodes[portMap.edges[i][1]]));
     polyline(path,'#081521',6);
     polyline(path,'#ffb778',3);
   }
   for(const [name,p] of portMap.pins) marker(p,name,'#f8f2e7',4);
-  marker(portMap.nodes[portMap.gates.entry],'Control Eix · camions','#fff',6,-25);
+  marker(portMap.nodes[portMap.gates.entry],L('Control Eix · camions'),'#fff',6,-25);
+  if(sim.stress&&view.z<.8)portMap.origins.forEach(([name,node],i)=>{
+    const staged=Math.max(0,sim.staging[i].length-sim.stagingCursor[i]);
+    if(staged)marker(portMap.nodes[node],`${name} · ${staged.toLocaleString(PortLanguage.current())}`,'#ffd7a7',5,-20);
+  });
   for(const [id,labelText,node] of portMap.terminals){
     const r=sim.byResource.get(id);
-    marker(portMap.nodes[node],`${labelText} · ${r.queue.length}`,sim.capacityAt(r)?'#9ed7ff':'#ff9193',5);
+    marker(portMap.nodes[node],`${L(labelText)} · ${r.queue.length}`,sim.capacityAt(r)?'#9ed7ff':'#ff9193',5);
   }
   stack.clear();
   const plot=[];
-  for(const v of sim.vehicles){
-    if(!shown(v)) continue;
-    const pos=sim.position(v),[x,y]=xy(pos);
+  if(!spriteCache||spriteCache.tick!==sim.t||spriteCache.sim!==sim){
+    const index=new Map();
+    for(const v of sim.vehicles){
+      if(!shown(v))continue;
+      const pos=sim.position(v),key=gridKey(Math.floor(pos[0]/cellSize),Math.floor(pos[1]/cellSize));
+      if(!index.has(key))index.set(key,[]);
+      index.get(key).push([v,pos]);
+    }
+    spriteCache={tick:sim.t,sim,index};
+  }
+  const [left,top]=world(-50,-50),[right,bottom]=world(width+50,height+50);
+  const visible=[];
+  gridRange(left,bottom,right,top,key=>spriteCache.index.get(key)?.forEach(item=>visible.push(item)));
+  for(const [v,pos] of visible){
+    const [x,y]=xy(pos);
     if(x < -25||y < -25||x>width+25||y>height+25) continue;
-    if(v.edge===null){
-      const same=stack.get(v.node);
+    if(v.edge===null||(sim.stress&&view.z<.65)){
+      const key=v.edge===null?'node'+v.node:`screen:${Math.floor(x/28)}:${Math.floor(y/28)}`;
+      const same=stack.get(key);
       if(same){same.count++;if(v.id===selected||v.id===hovered) same.v=v;continue;}
       const item={v,x,y,angle:-pos[2],count:1};
-      stack.set(v.node,item);plot.push(item);
+      stack.set(key,item);plot.push(item);
     }else plot.push({v,x,y,angle:-pos[2],count:1});
   }
   for(const item of plot){
@@ -130,7 +224,17 @@ function drawMap(){
     const w=Math.max(pick?13:9,v.spec.size[1]*view.z),h=Math.max(pick?6:5,v.spec.size[2]*view.z);
     ctx.save();ctx.translate(x,y);ctx.rotate(angle);
     ctx.fillStyle=color(v);ctx.strokeStyle='#122031';ctx.lineWidth=1.5;
-    ctx.fillRect(-w*.5,-h*.5,w,h);ctx.strokeRect(-w*.5,-h*.5,w,h);
+    if(view.z>=3){
+      ctx.fillStyle='#101922';
+      for(const axle of [-.35,.20,.35]){
+        ctx.fillRect(w*axle-h*.22,-h*.59,h*.44,h*.19);
+        ctx.fillRect(w*axle-h*.22,h*.40,h*.44,h*.19);
+      }
+      ctx.fillStyle=color(v);
+      ctx.fillRect(-w*.5,-h*.5,w*.72,h);
+      ctx.fillRect(w*.26,-h*.46,w*.24,h*.92);
+      ctx.fillStyle='#263a49';ctx.fillRect(w*.38,-h*.33,w*.06,h*.66);
+    }else {ctx.fillRect(-w*.5,-h*.5,w,h);ctx.strokeRect(-w*.5,-h*.5,w,h);}
     ctx.fillStyle='#152a3a';ctx.fillRect(w*.20,-h*.34,w*.12,h*.68);
     if(pick){ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.strokeRect(-w*.5-2,-h*.5-2,w+4,h+4);}
     ctx.restore();
@@ -138,9 +242,9 @@ function drawMap(){
     else if(pick) label(v.id,x,y,'#ffbd87',10);
   }
   canvas.targets=plot;
-  const tick=[10,20,50,100,200,500,1000,2000].find(x=>x*view.z>=56)||2000;
+  const tick=[.25,.5,1,2,5,10,20,50,100,200,500,1000,2000].find(x=>x*view.z>=56)||2000;
   $('scale').firstElementChild.style.width=`${Math.round(tick*view.z)}px`;
-  $('scale').lastElementChild.textContent=`${tick} m`;
+  $('scale').lastElementChild.textContent=view.z>=9?`${tick} m · ${L('Detall vectorial · metres')}`:`${tick} m`;
 }
 function nearestVehicle(x,y){
   let best=null,dist=14;
@@ -152,7 +256,8 @@ function nearestVehicle(x,y){
 }
 function nearestRoad(x,y){
   let best=null,dist=12;
-  for(const [a,b,way] of portMap.edges){
+  for(const edge of nearbyRoads(x-18,y-18,x+18,y+18)){
+    const [a,b,way]=portMap.edges[edge];
     const A=xy(portMap.nodes[a]),B=xy(portMap.nodes[b]);
     const ux=B[0]-A[0],uy=B[1]-A[1],sq=ux*ux+uy*uy;
     if(!sq) continue;
@@ -167,15 +272,30 @@ function local(e){
   return [e.clientX-r.left,e.clientY-r.top];
 }
 canvas.addEventListener('pointerdown',e=>{
-  pointer={p:local(e),origin:local(e),moved:false};
+  const point=local(e);
+  touches.set(e.pointerId,point);
+  if(touches.size===1)pointer={p:point,origin:point,moved:false};
+  if(touches.size===2){
+    const [a,b]=[...touches.values()];
+    pinch={span:Math.hypot(a[0]-b[0],a[1]-b[1]),mid:[(a[0]+b[0])/2,(a[1]+b[1])/2]};
+    if(pointer)pointer.moved=true;
+  }
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove',e=>{
   const [x,y]=local(e);
+  if(touches.has(e.pointerId))touches.set(e.pointerId,[x,y]);
+  if(pinch&&touches.size===2){
+    const [a,b]=[...touches.values()];
+    const span=Math.hypot(a[0]-b[0],a[1]-b[1]),mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    view.x-=(mid[0]-pinch.mid[0])/view.z;view.y+=(mid[1]-pinch.mid[1])/view.z;
+    if(pinch.span>0&&span>0)zoom(span/pinch.span,...mid);
+    pinch={span,mid};return;
+  }
   if(pointer){
     if(Math.hypot(x-pointer.origin[0],y-pointer.origin[1])>4) pointer.moved=true;
     if(pointer.moved){
-      view.x-=(x-pointer.p[0])/view.z;view.y+=(y-pointer.p[1])/view.z;baseDirty=true;
+      view.x-=(x-pointer.p[0])/view.z;view.y+=(y-pointer.p[1])/view.z;baseDirty=true;scheduleTile();
     }
     pointer.p=[x,y];
     $('tooltip').hidden=true;
@@ -187,14 +307,16 @@ canvas.addEventListener('pointermove',e=>{
   tip.hidden=!item||roadMode;
   if(item&&!roadMode){
     const v=item.v;
-    tip.textContent=`${v.id} · ${status[v.phase]}\n${v.spec.cargo}\n${v.spec.mass} t · Prioritat ${v.priority}${item.count>1?' · grup '+item.count:''}`;
+    tip.textContent=`${v.id} · ${L(status[v.phase])}\n${L(v.spec.cargo)}\n${v.spec.mass} t · ${L('Prioritat')} ${v.priority}${item.count>1?' · '+L('grup')+' '+item.count:''}`;
     tip.style.left=`${Math.min(x+12,width-158)}px`;tip.style.top=`${Math.max(3,Math.min(y+12,height-74))}px`;
   }
 });
 canvas.addEventListener('pointerleave',()=>{hovered=null;$('tooltip').hidden=true;});
-canvas.addEventListener('pointercancel',()=>{pointer=null;});
+canvas.addEventListener('pointercancel',e=>{touches.delete(e.pointerId);pointer=null;pinch=null;});
 canvas.addEventListener('pointerup',e=>{
   const action=pointer;pointer=null;
+  touches.delete(e.pointerId);
+  if(pinch){pinch=null;return;}
   if(!action||action.moved) return;
   const [x,y]=local(e);
   if(roadMode){
@@ -211,27 +333,37 @@ canvas.addEventListener('wheel',e=>{
 $('zoom-in').onclick=()=>zoom(1.34);
 $('zoom-out').onclick=()=>zoom(1/1.34);
 $('fit').onclick=resetCamera;
+function focusVehicle(detail){
+  const v=sim.fleet.get(selected);
+  const [x,y]=v?sim.position(v):portMap.nodes[portMap.gates.entry];
+  view={x,y,z:detail?width/9:Math.max(view.z,width/850)};
+  baseDirty=true;scheduleTile();
+}
+$('detail').onclick=()=>focusVehicle(true);
+$('focus-vehicle').onclick=()=>focusVehicle(false);
 $('road-tool').onclick=()=>{
   roadMode=!roadMode;
   $('road-tool').setAttribute('aria-pressed',String(roadMode));
   $('map-hint').hidden=!roadMode;
-  $('map-hint').textContent='Tria una via del mapa. Torna a clicar-la per reobrir-la.';
+  $('map-hint').textContent=L('Tria una via del mapa. Torna a clicar-la per reobrir-la.');
 };
 ortho.onload=()=>{baseDirty=true;};
 new ResizeObserver(sizeMap).observe(canvas);
 
 function restart(){
-  sim=new Shift(portMap,{mode:$('policy').value});
+  const quantity=Number($('workload').value);
+  sim=new Shift(portMap,{mode:$('policy').value,quantity,stress:quantity===10000});
+  spriteCache=null;forcePaint++;sessionId=globalThis.crypto?.randomUUID?.()||`shift-${Date.now()}-${Math.random()}`;
   sim.step(38);selected='TG-001';running=false;timeCarry=0;
   lastVersion=-1;lastPanel=-1;lastFleet='';syncedId=0;
-  $('play').textContent='Inicia el torn';
+  $('play').textContent=L('Inicia el torn');
   $('radio-state').textContent='';
   activeManifest();
   updatePanel();
 }
 function activeManifest(){
-  lastPanel=-1;selected=selected||sim.vehicles[0]?.id;
-  const v=sim.vehicles.find(v=>v.id===selected);
+  lastPanel=-1;lastConversation='';selected=selected||sim.vehicles[0]?.id;
+  const v=sim.fleet.get(selected);
   if(v){$('priority').value=v.priority;$('destination').value=v.terminal;}
 }
 function selectAction(){
@@ -240,21 +372,80 @@ function selectAction(){
 }
 $('action').onchange=selectAction;selectAction();
 fleet.onchange=()=>{selected=fleet.value;activeManifest();};
+$('fleet-search').oninput=()=>{
+  const value=$('fleet-search').value.trim().toUpperCase();
+  if(sim.fleet.has(value)){selected=value;activeManifest();}
+  lastFleet='';lastPanel=-1;
+};
+lang.onchange=()=>{
+  PortLanguage.apply(lang.value);
+  $('play').textContent=L(sim.t>=sim.horizon?'Torn acabat':running?'Pausa':sim.t===38?'Inicia el torn':'Continua');
+  dest.replaceChildren(...portMap.terminals.map(t=>new Option(L(t[1]),t[0])));
+  activeManifest();lastFleet='';lastVersion=-1;forcePaint++;
+  renderLogs();
+  syncMathLinks();
+};
 $('radio').onsubmit=e=>{
   e.preventDefault();
   const m=sim.send(selected,{action:$('action').value,priority:Number($('priority').value),
     terminal:dest.value,note:$('note').value.trim()},{latency:Number($('latency').value)});
-  $('radio-state').textContent=m?`${m.id} · en trànsit fins a les ${clock(m.received)}`:'No es pot enviar l’ordre al vehicle seleccionat.';
+  $('radio-state').textContent=m?`${m.id} · ${L('en trànsit')} · ${clock(m.received)}`:L('No es pot enviar l’ordre al vehicle seleccionat.');
   if(m) $('note').value='';
   lastPanel=-1;
 };
 $('play').onclick=()=>{
   if(sim.t>=sim.horizon)return;
-  running=!running;$('play').textContent=running?'Pausa':'Continua';
+  running=!running;$('play').textContent=L(running?'Pausa':'Continua');
 };
 $('step').onclick=()=>{sim.step(60);lastPanel=-1;};
+$('chat-form').onsubmit=e=>{
+  e.preventDefault();
+  const field=$('chat-message');
+  const note=field.value.trim();
+  if(!note)return;
+  const message=sim.send(selected,{action:'message',note},{latency:Number($('latency').value)||12});
+  if(message){field.value='';lastPanel=-1;renderConversation();}
+  else $('radio-state').textContent=L('No es pot enviar l’ordre al vehicle seleccionat.');
+};
+function syncMathLinks(){
+  document.querySelectorAll('.math-link').forEach(a=>a.href='models.html?lang='+PortLanguage.current());
+}
+syncMathLinks();
+function renderConversation(){
+  const messages=sim.conversations.get(selected)||[];
+  const state=`${selected}:${PortLanguage.current()}:${sim.sequence}:${messages.length}`;
+  if(state===lastConversation)return;
+  lastConversation=state;
+  const list=$('conversation');
+  const rows=[];
+  const bubble=(who,time,body,reply=false)=>{
+    const row=document.createElement('li'),from=document.createElement('strong');
+    if(reply)row.className='reply';
+    from.textContent=`${L(who)} · ${clock(time)}`;
+    row.append(from,document.createTextNode(body));return row;
+  };
+  if(!messages.length){
+    const empty=document.createElement('li');
+    empty.textContent=L('Encara no hi ha missatges amb aquest vehicle.');rows.push(empty);
+  }
+  for(const m of messages.slice(-12)){
+    const action=D(m.order.action);
+    rows.push(bubble('Despatx',m.sent,m.order.action==='message'?(m.order.note||action):
+      [action,m.order.action==='priority'?m.order.priority:null,m.order.action==='redirect'?D(m.order.terminal):null,m.order.note||null]
+        .filter(x=>x!=null).join(' · ')));
+    if(m.state==='acknowledged'||m.state==='declined'){
+      const reply=m.state==='declined'?'No puc executar aquesta ordre.':m.order.action==='message'?
+        'He rebut el teu missatge.':'Entès. Ordre rebuda.';
+      rows.push(bubble('Conductor',m.ackAt,L(reply),true));
+    }
+  }
+  const sticky=list.scrollHeight-list.scrollTop-list.clientHeight<45;
+  list.replaceChildren(...rows);
+  if(sticky)list.scrollTop=list.scrollHeight;
+}
 $('reset').onclick=restart;
 $('policy').onchange=restart;
+$('workload').onchange=()=>{benchmarkRuns=null;$('comparison').hidden=true;restart();};
 $('wind').onclick=()=>sim.apply('wind',sim.wind>=20?16:24);
 $('crane').onclick=()=>sim.apply('crane',!sim.craneOff);
 $('ship').onclick=()=>sim.apply('ship',780);
@@ -266,34 +457,43 @@ function updatePanel(){
   $('clock').textContent=clock(sim.t);
   $('active').textContent=stats.active;
   $('done').textContent=stats.done;
+  $('staged').textContent=stats.staged;
   $('wind-state').textContent=`${sim.wind} km/h`;
-  const live=sim.vehicles.filter(v=>v.phase!=='scheduled'||v.id===selected);
-  const marker=live.map(v=>v.id).join();
+  const query=$('fleet-search').value.trim().toUpperCase();
+  const marker=`${stats.released}:${selected}:${query}:${PortLanguage.current()}`;
   if(marker!==lastFleet){
     lastFleet=marker;
-    fleet.replaceChildren(...live.map(v=>new Option(`${v.id} · ${v.spec.cargo}`,v.id)));
+    const live=[];
+    for(const v of sim.vehicles){
+      if((v.phase==='scheduled'&&v.id!==selected)||query&&!v.id.includes(query))continue;
+      live.push(v);if(live.length>=100)break;
+    }
+    const picked=sim.fleet.get(selected);
+    if(picked&&!live.includes(picked))live.push(picked);
+    fleet.replaceChildren(...live.map(v=>new Option(`${v.id} · ${L(v.spec.cargo)}`,v.id)));
   }
   fleet.value=selected;
-  const v=sim.vehicles.find(v=>v.id===selected);
+  const v=sim.fleet.get(selected);
   if(v){
     const manifest=$('manifest'),title=document.createElement('strong');
     const cargo=document.createElement('p'),line=document.createElement('p'),notes=document.createElement('p');
-    title.textContent=`${v.id} · ${status[v.phase]}`;
-    cargo.textContent=`${v.spec.cargo} · ${v.spec.mass} t`;
+    title.textContent=`${v.id} · ${L(status[v.phase])}`;
+    cargo.textContent=`${L(v.spec.cargo)} · ${v.spec.mass} t`;
     const edge=v.edge===null?null:portMap.edges[v.edge];
-    line.textContent=`P${v.priority} · ${stages[v.stage]} · ${sim.pin.get(v.terminal)[1]} · ${Math.round(v.dist)} m`;
+    line.textContent=`P${v.priority} · ${L(stages[v.stage])} · ${L(sim.pin.get(v.terminal)[1])} · ${Math.round(v.dist)} m`;
     notes.className='manifest-note';
-    const stagePlan=v.planned&&v.phase==='queued'?`Servei previst ${clock(v.planned[0])}`:'';
+    const stagePlan=v.planned&&v.phase==='queued'?`${L('Servei previst')} ${clock(v.planned[0])}`:'';
     const street=edge?portMap.ways[edge[2]][1]:'';
     notes.textContent=[street,stagePlan,v.note].filter(Boolean).join(' · ');
     manifest.replaceChildren(title,cargo,line,notes);
     $('issue').disabled=['done','cancelled'].includes(v.phase);
-    const msg=sim.messages.findLast(m=>m.vehicle===selected);
+    const msg=sim.lastMessage.get(selected);
     if(msg) $('radio-state').textContent=`${msg.id} · ${
-      {pending:`en trànsit · ${clock(msg.received)}`,applied:'rebuda · confirmació en trànsit',acknowledged:'confirmada',
-      rejected:'rebutjada · resposta en trànsit',declined:'rebutjada'}[msg.state]}`;
+      {pending:`${L('en trànsit')} · ${clock(msg.received)}`,applied:L('rebuda · confirmació en trànsit'),acknowledged:L('confirmada'),
+      rejected:L('rebutjada · resposta en trànsit'),declined:L('rebutjada')}[msg.state]}`;
     else $('radio-state').textContent='';
   }
+  renderConversation();
   renderSchedule();
   if(lastVersion!==sim.sequence)renderLogs();
   if(benchmarkRuns) renderComparison();
@@ -304,9 +504,9 @@ function renderSchedule(){
     const row=document.createElement('div'), label=document.createElement('strong'),track=document.createElement('div'),
       count=document.createElement('span');
     row.className='resource';track.className='timeline';count.className='num';
-    label.textContent=resource.label;
+    label.textContent=L(resource.label);
     const cap=sim.capacityAt(resource);
-    count.textContent=`${resource.queue.length} cua · ${cap}/${resource.capacity}`;
+    count.textContent=`${resource.queue.length} ${L('cua')} · ${cap}/${resource.capacity}`;
     function bar(start,end,lane,cls,id){
       if(end<=from||start>=from+window) return;
       const l=Math.max(0,(start-from)/window*100),r=Math.min(100,(end-from)/window*100);
@@ -327,12 +527,13 @@ function renderSchedule(){
 function renderLogs(){
   lastVersion=sim.sequence;
   const filter=$('filter').value;
-  const items=sim.events.filter(e=>!filter||e.type===filter).slice(-45).reverse();
+  const items=[];
+  for(let i=sim.events.length-1;i>=0&&items.length<45;i--){const e=sim.events[i];if(!filter||e.type===filter)items.push(e);}
   $('logs').replaceChildren(...items.map(e=>{
     const li=document.createElement('li'),time=document.createElement('time'),meta=document.createElement('div'),
       heading=document.createElement('strong'),desc=document.createElement('span');
-    time.textContent=clock(e.t);heading.textContent=[e.vehicle,e.title].filter(Boolean).join(' · ');
-    desc.textContent=e.detail;meta.append(heading,desc);li.append(time,meta);return li;
+    time.textContent=clock(e.t);heading.textContent=[e.vehicle,L(e.title)].filter(Boolean).join(' · ');
+    desc.textContent=D(e.detail);meta.append(heading,desc);li.append(time,meta);return li;
   }));
 }
 $('filter').onchange=renderLogs;
@@ -354,20 +555,21 @@ function renderComparison(){
   ];
   $('comparison').querySelector('tbody').replaceChildren(...rows.map(([name,render])=>{
     const tr=document.createElement('tr');const th=document.createElement('th');
-    th.scope='row';th.textContent=name;tr.append(th);
+    th.scope='row';th.textContent=L(name);tr.append(th);
     cols.forEach(x=>tr.insertCell().textContent=render(x));return tr;
   }));
 }
 $('benchmark').onclick=async()=>{
-  $('benchmark').disabled=true;$('bench-state').textContent='Executant tres torns…';
+  $('benchmark').disabled=true;$('bench-state').textContent=L('Executant tres torns…');
   const runs=[];
   for(const mode of ['baseline','independent','joint']){
-    const trial=new Shift(portMap,{mode});
-    while(trial.t<trial.horizon){trial.step(180);await new Promise(r=>setTimeout(r,0));}
+    const quantity=Number($('workload').value);
+    const trial=new Shift(portMap,{mode,quantity,stress:quantity===10000});
+    while(trial.t<trial.horizon){trial.step(trial.stress?25:180);await new Promise(r=>setTimeout(r,0));}
     runs.push(trial.summary());
   }
   benchmarkRuns=runs;renderComparison();$('comparison').hidden=false;
-  $('bench-state').textContent=`Tres torns de 120 min · el teu torn: ${clock(sim.t)}`;
+  $('bench-state').textContent=`${L('Tres torns de 120 min')} · ${L('El teu torn')}: ${clock(sim.t)}`;
   $('benchmark').disabled=false;
 };
 $('bridge-form').onsubmit=e=>{
@@ -377,32 +579,32 @@ $('bridge-form').onsubmit=e=>{
     return;
   }
   bridgeKey=$('bridge-key').value.trim();$('bridge-key').value='';
-  syncedId=0;commandAck=0;void bridge();
+  syncedId=0;void bridge();
 };
 async function bridge(){
   if(!bridgeKey||bridgeBusy)return;
   bridgeBusy=true;
   const activeSim=sim;
   try{
-    const events=activeSim.events.filter(e=>e.id>syncedId).slice(0,140);
+    const events=activeSim.events.slice(syncedId,syncedId+140);
     const response=await fetch('api/sync',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+bridgeKey},
-      body:JSON.stringify({summary:activeSim.summary(),events,ack:commandAck})});
+      body:JSON.stringify({summary:activeSim.summary(),events,session:sessionId})});
     if(!response.ok) throw new Error(`HTTP ${response.status}`);
     const data=await response.json();
     if(activeSim===sim){
       if(events.length)syncedId=events.at(-1).id;
-      for(const c of data.commands||[]){
-        if(c.id<=commandAck) continue;
-        const m=sim.send(c.vehicle,c,{latency:c.latency||12,source:'Telegram'});
-        if(!m) sim.event('radio','Ordre Telegram rebutjada','Vehicle o ordre no disponible',c.vehicle);
-        commandAck=c.id;
-      }
+
     }
-    $('bridge-state').textContent=data.telegram?'Despatx i Telegram connectats.':'Despatx connectat. Bot Telegram pendent de configuració.';
+    $('bridge-state').textContent=data.telegram?L('Alertes de Telegram'):L('Telegram està desactivat. La integració és només per enviar alertes.');
   }catch(err){
     $('bridge-state').textContent=`Connexió no disponible (${err.message}).`;
     bridgeKey='';
   }finally{bridgeBusy=false;}
+}
+if(location.protocol==='https:'&&!location.hostname.endsWith('github.io')){
+  fetch('api/capabilities').then(r=>r.ok?r.json():{}).then(c=>{
+    $('bridge-form').hidden=!c.alerts;
+  }).catch(()=>{});
 }
 setInterval(()=>void bridge(),4000);
 
@@ -412,11 +614,13 @@ function animate(now){
   last=now;
   if(running){
     timeCarry+=dt*Number($('speed').value);
-    const advance=Math.floor(timeCarry);
-    if(advance){sim.step(advance);timeCarry-=advance;}
-    if(sim.t>=sim.horizon){running=false;$('play').textContent='Torn acabat';}
+    const began=performance.now();
+    while(timeCarry>=1&&sim.t<sim.horizon&&performance.now()-began<9){sim.step();timeCarry--;}
+    timeCarry=Math.min(180,timeCarry);
+    if(sim.t>=sim.horizon){running=false;$('play').textContent=L('Torn acabat');}
   }
-  drawMap();
+  const signature=`${sim.t}:${sim.sequence}:${selected}:${hovered}:${forcePaint}`;
+  if(baseDirty||lastDraw!==signature){lastDraw=signature;drawMap();}
   if(lastPanel<0||now-lastPanel>280){lastPanel=now;updatePanel();}
   requestAnimationFrame(animate);
 }

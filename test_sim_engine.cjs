@@ -73,3 +73,43 @@ test('fixed replay policies use the same arrivals and hard resource limits',()=>
     }
   }
 });
+
+test('shared reverse search matches the forward shortest path cost',()=>{
+  const shift=new Shift(map,{mode:'baseline',script:false,quantity:12});
+  for(const v of shift.vehicles){
+    const cameFrom=shift.graph[v.node][0];
+    assert.notEqual(cameFrom,undefined);
+    const cost=path=>path.reduce((sum,id,i)=>{
+      const e=map.edges[id],prev=i?map.edges[path[i-1]][0]:v.previousNode;
+      return sum+e[3]/(Math.min(e[4],45)/3.6)+(e[1]===prev?12:0);
+    },0);
+    const a=shift.shortest(v,v.goal), b=shift.sharedShortest(v,v.goal);
+    assert(a&&b);
+    assert(Math.abs(cost(a)-cost(b))<1e-8);
+  }
+});
+
+test('ten thousand active records respect initial road capacity and keep the last identifier usable',()=>{
+  const shift=new Shift(map,{mode:'joint',stress:true,quantity:10000});
+  assert.equal(shift.summary().active,10000);
+  assert(shift.preloaded>=2000);
+  assert.equal(shift.preloaded+shift.staged,10000);
+  for(const [id,users] of shift.edgeUsers){
+    assert(users.size<=shift.capacity(map.edges[id]));
+    const positions=[...users].map(v=>v.progress).sort((a,b)=>a-b);
+    for(let i=1;i<positions.length;i++)assert(positions[i]-positions[i-1]>=21.99);
+  }
+  const msg=shift.send('TG-10000',{action:'message',note:'Check seal'},{latency:12,readback:5});
+  shift.step(600);
+  assert.equal(msg.state,'acknowledged');
+  assert.equal(shift.fleet.get('TG-10000').note,'Check seal');
+  assert.equal(shift.summary().released,10000);
+});
+
+test('messages with the same due time apply in submission order',()=>{
+  const shift=new Shift(map,{quantity:1,script:false});
+  shift.send('TG-001',{action:'priority',priority:10},{latency:7});
+  shift.send('TG-001',{action:'priority',priority:90},{latency:7});
+  shift.step(20);
+  assert.equal(shift.fleet.get('TG-001').priority,90);
+});

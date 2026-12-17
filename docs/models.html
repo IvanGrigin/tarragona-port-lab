@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarragona Port Lab | Mathematical models</title>
+<link rel="stylesheet" href="sim.css">
+<script defer src="sim-i18n.js"></script>
+<script defer src="models.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand back-link" href="simulator.html"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Port Lab</b></span></a>
+  <span class="where">Models</span>
+  <nav aria-label="Navigation"><label class="sr" for="model-language">Language</label><select id="model-language"><option value="en">EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav>
+</header>
+<main class="proof">
+<article data-locale="en">
+<p class="kicker">Model and verification</p>
+<h1>Algorithms and proofs<span>.</span></h1>
+<p class="lead">What the simulator optimises, why each exact method works, and where the model uses estimates.</p>
+<details open><summary>1. Routing on a directed road graph</summary>
+<p>Coordinates are in metres in ETRS89 / UTM 31N. A state is the last directed road segment, so the set of valid successors depends on the incoming segment. Disallowed turns, access rules, vehicle dimensions and whole-road closures filter transitions. A virtual start state represents a truck waiting at a junction.</p>
+<p class="equation">c(e) = L(e) / min(v<sub>e</sub>, v<sub>truck</sub>) × [1 + 0.7 (q<sub>e</sub> / K<sub>e</sub>)²]</p>
+<p>The congestion factor is used by the coordinated policy. Length <var>L</var> is in metres, speed <var>v</var> in m/s, occupancy <var>q</var> and capacity <var>K</var> in vehicles. The sum is in seconds. A U-turn adds 12 simulated seconds. We freeze occupancy while building each 20-second routing snapshot. Link occupancy is enforced separately by the simulator.</p>
+<p><strong>Proof.</strong> Each legal forward path is in one-to-one correspondence with the reverse path in the state graph with the same sum of weights. A reverse Dijkstra search from all incoming states at the destination therefore supplies optimal continuation costs for every starting state. Dijkstra settles the cheapest unsettled label. An alternative path through an unsettled state cannot have a lower cost, because every additional transition has nonnegative cost. When a road reopens, the graph and cached distances are rebuilt.</p>
+<p>For a full-size stress test an active closure is excluded from the snapshot. In the small coordinated replay, a timed closure may instead be waited out. The earliest arrival through a closed edge has the form max(arrival, reopening) + traversal time. This function is nondecreasing, so the earlier label dominates at each state and time-dependent Dijkstra is valid on that snapshot.</p>
+</details>
+<details><summary>2. SEA slot assignment</summary>
+<p>For shipment <var>i</var> and admissible slot <var>t</var>, binary <var>x<sub>it</sub></var> equals one if that slot is assigned. Sum over slots ≤ 1 per shipment. Sum over shipments ≤ capacity per slot. Maximise assigned jobs first, then minimise weighted delay. This exact model is the separate SEA analysis. The simulated shift instead dispatches rolling queues with priorities and deadlines.</p>
+<p class="equation">Maximise Σ x<sub>it</sub>, then minimise Σ 20 w<sub>i</sub>(t − a<sub>i</sub>) x<sub>it</sub></p>
+<p><strong>Proof.</strong> Connect source → shipment → admissible slot → sink, with integral arc capacities and slot-delay costs. Integral flow corresponds to an assignment and vice versa. A residual augmenting path can undo earlier choices through reverse arcs. Starting from the zero flow, a shortest residual path preserves minimum cost at each successive flow value. When no path remains, the flow value is maximum. These two properties establish the lexicographic optimum. Small instances were checked by exhaustive enumeration.</p>
+</details>
+<details><summary>3. Weather review over a recorded series</summary>
+<p>For each hour <var>t</var>, choose off/on state <var>s</var>. Loss <var>ℓ<sub>t</sub></var> penalises missing high wind more than flagging an hour below threshold, and <var>λ</var> penalises changing state.</p>
+<p class="equation">D<sub>t</sub>(s) = ℓ<sub>t</sub>(s) + min<sub>p ∈ {0,1}</sub> [D<sub>t−1</sub>(p) + λ · 1(p ≠ s)]</p>
+<p><strong>Proof.</strong> Remove the last state from an optimal sequence. Its prefix must be optimal for the preceding state; otherwise substituting a cheaper prefix would improve the whole sequence. The recurrence tests both possible preceding states. Backtracking reconstructs an optimum in linear time. The replay is retrospective, and the demonstration threshold is not a port safety rule.</p>
+</details>
+<details><summary>4. Scaling to 10,000 trucks and radio latency</summary>
+<p>Vehicles are indexed by ID. Radio delivery and acknowledgement are events in a min-heap. It pops only due events, in submission order when times tie. Signals cost O(log C) each for <var>C</var> queued events. Following a leader and checking link occupancy use a fixed number of lookups. The fleet pass is O(N). Queues sort only when their input or fairness window changes, at O(Q log Q) for a queue of size <var>Q</var>. At a fixed port graph, the fleet and queue work per tick is bounded by O(N log N), excluding route-tree rebuilds and output.</p>
+<p>One routing tree costs O((S + A) log S), with <var>S</var> directed-link states and <var>A</var> permitted successor transitions. Vehicles with the same goal, access status and class share one tree per snapshot. Reconstructing a route costs O(k) for its <var>k</var> links. The map indexes roads and visible vehicles into metre-based cells, uses screen-space clusters at overview scales and limits the vehicle selector to 100 matches plus the selected truck.</p>
+<p>The 10,000 profile starts with 2,787 trucks on mapped public approaches. The remainder wait in external staging. Admission is limited. The coordinated resource policy uses a workload heuristic, so it has no proof of system-wide optimality. The radio is simulated, with dispatch → delivery → readback. The journal stores all three times.</p>
+</details>
+<a class="cta proof-cta back-link" href="simulator.html">Return to the simulator</a>
+</article>
+
+<article data-locale="es" hidden>
+<p class="kicker">Modelo y verificación</p>
+<h1>Algoritmos y demostraciones<span>.</span></h1>
+<p class="lead">Qué optimiza el simulador, por qué funcionan los métodos exactos y dónde se usan estimaciones.</p>
+<details open><summary>1. Rutas en un grafo vial dirigido</summary>
+<p>Las coordenadas se expresan en metros en ETRS89 / UTM 31N. El estado es el último tramo dirigido recorrido. Los giros prohibidos, las restricciones de acceso, las dimensiones del vehículo y los cierres eliminan transiciones. Un estado inicial virtual representa un camión parado en un cruce.</p>
+<p class="equation">c(e) = L(e) / min(v<sub>e</sub>, v<sub>camión</sub>) × [1 + 0,7 (q<sub>e</sub> / K<sub>e</sub>)²]</p>
+<p>La política coordinada aplica el factor de congestión. La longitud <var>L</var> está en metros, <var>v</var> en m/s, y ocupación <var>q</var> y capacidad <var>K</var> en vehículos. El coste resulta en segundos. Un cambio de sentido añade 12 segundos simulados. La ocupación se fija para cada instantánea de 20 segundos y se limita por separado durante el movimiento.</p>
+<p><strong>Demostración.</strong> Cada camino permitido corresponde a un único camino inverso con el mismo coste. Dijkstra inverso desde los estados de entrada del destino calcula las continuaciones óptimas. Al extraer la menor etiqueta, ningún camino alternativo por un estado aún pendiente puede mejorarla, porque los costes restantes son no negativos. Al reabrir una vía se reconstruyen las distancias en caché.</p>
+<p>En la prueba de carga, un cierre activo se excluye de la instantánea. En el turno coordinado pequeño se puede esperar. La llegada por una vía cerrada es max(llegada, reapertura) + tiempo de recorrido. Esta función no decrece, así que la llegada más temprana domina y Dijkstra dependiente del tiempo es válido en esa instantánea.</p>
+</details>
+<details><summary>2. Asignación de franjas SEA</summary>
+<p>La variable binaria <var>x<sub>it</sub></var> indica si se asigna la solicitud <var>i</var> a una franja admisible <var>t</var>. Cada solicitud admite como máximo una asignación. Cada franja respeta su capacidad. Primero se maximiza el número de solicitudes atendidas, después se minimiza el retraso ponderado. Es un análisis SEA independiente. El turno interactivo gestiona colas móviles con prioridades y plazos.</p>
+<p class="equation">Maximizar Σ x<sub>it</sub>, después minimizar Σ 20 w<sub>i</sub>(t − a<sub>i</sub>) x<sub>it</sub></p>
+<p><strong>Demostración.</strong> Conectamos origen → solicitud → franja admisible → destino mediante capacidades enteras. Los flujos enteros corresponden a asignaciones y viceversa. Los arcos inversos permiten deshacer decisiones anteriores. Desde el flujo nulo, aumentar por un camino residual de coste mínimo mantiene el mínimo coste para cada valor del flujo. Cuando ya no hay camino de aumento, el flujo es máximo. Así se alcanza el óptimo lexicográfico. La enumeración exhaustiva comprobó las instancias pequeñas.</p>
+</details>
+<details><summary>3. Revisión meteorológica de una serie histórica</summary>
+<p>Para cada hora <var>t</var>, el estado <var>s</var> indica si queda marcada. La pérdida <var>ℓ<sub>t</sub></var> penaliza más omitir viento fuerte que señalar una hora por debajo del umbral. <var>λ</var> penaliza cambiar de estado.</p>
+<p class="equation">D<sub>t</sub>(s) = ℓ<sub>t</sub>(s) + min<sub>p ∈ {0,1}</sub> [D<sub>t−1</sub>(p) + λ · 1(p ≠ s)]</p>
+<p><strong>Demostración.</strong> Al retirar el último estado de una secuencia óptima, el prefijo debe ser óptimo para su estado final. Un prefijo más barato mejoraría toda la secuencia. La recurrencia considera ambos predecesores y la reconstrucción obtiene el óptimo en tiempo lineal. Es un análisis retrospectivo. El umbral de demostración no es una norma de seguridad del puerto.</p>
+</details>
+<details><summary>4. Escala de 10 000 camiones y latencia de radio</summary>
+<p>Los vehículos se indexan por identificador. Entregas y confirmaciones se programan en un montículo mínimo. Solo se extraen eventos vencidos, con orden de envío para los empates. Cada evento cuesta O(log C), siendo <var>C</var> el número pendiente. El seguimiento del vehículo anterior y la ocupación usan un número fijo de accesos. Recorrer la flota cuesta O(N). Cada cola se ordena solo al cambiar su contenido o ventana de prioridad, con coste O(Q log Q) para <var>Q</var> vehículos. Con el grafo fijo, el coste por paso es O(N log N) sin contar la reconstrucción de árboles ni la salida.</p>
+<p>Un árbol de rutas cuesta O((S + A) log S), con <var>S</var> estados y <var>A</var> transiciones permitidas. Los vehículos con la misma clase, destino y acceso comparten el árbol por instantánea. Reconstruir un recorrido de <var>k</var> tramos cuesta O(k). La vista indexa vías y vehículos en celdas métricas, agrupa marcadores al alejarse y limita el selector a 100 resultados más el seleccionado.</p>
+<p>El perfil de 10 000 empieza con 2 787 camiones en vías públicas cartografiadas. Los demás esperan fuera del recinto. La admisión está limitada. La coordinación usa una heurística de carga y no garantiza un óptimo global. La radio es simulada. El registro distingue envío, recepción y confirmación.</p>
+</details>
+<a class="cta proof-cta back-link" href="simulator.html">Volver al simulador</a>
+</article>
+
+<article data-locale="ru" hidden>
+<p class="kicker">Модель и проверка</p>
+<h1>Алгоритмы и доказательства<span>.</span></h1>
+<p class="lead">Что оптимизирует симулятор, почему точные методы работают и где используются оценки.</p>
+<details open><summary>1. Маршрут в направленном графе дорог</summary>
+<p>Координаты заданы в метрах в ETRS89 / UTM 31N. Состояние хранит последнее направленное ребро, поэтому можно ограничить следующие повороты. Запреты поворотов, габариты, правила доступа и перекрытия исключают переходы. Для машины, которая ещё стоит у перекрёстка, используется виртуальное начальное состояние.</p>
+<p class="equation">c(e) = L(e) / min(v<sub>e</sub>, v<sub>машины</sub>) × [1 + 0,7 (q<sub>e</sub> / K<sub>e</sub>)²]</p>
+<p>Множитель пробки применяется в режиме координации. <var>L</var> — длина в метрах, <var>v</var> — скорость в м/с, <var>q</var> — число машин на участке, <var>K</var> — его вместимость. Стоимость измеряется в секундах. За разворот добавляются 12 секунд. Заполненность участков фиксируется на 20-секундный снимок. Допуск новых машин на участок ограничивается отдельно.</p>
+<p><strong>Доказательство.</strong> Каждому допустимому пути однозначно соответствует обратный путь по графу состояний с той же суммой стоимостей. Обратная Дейкстра от всех входящих состояний цели даёт минимальную стоимость продолжения для каждого начала. При извлечении состояния с минимальной меткой любой обход через ещё не обработанную вершину имеет не меньшую стоимость, потому что последующие рёбра неотрицательны. При открытии дороги кэш перестраивается.</p>
+<p>В нагрузочном режиме закрытая дорога исключается из снимка. В небольшой координируемой смене можно подождать её открытия. Момент завершения проезда равен max(прибытие, открытие) + время проезда. Эта функция не убывает, поэтому более ранняя метка доминирует и применима времязависимая Дейкстра на таком снимке.</p>
+</details>
+<details><summary>2. Распределение слотов SEA</summary>
+<p>Бинарная переменная <var>x<sub>it</sub></var> показывает, назначена ли заявка <var>i</var> в допустимый слот <var>t</var>. Для заявки сумма по слотам не выше единицы. Для слота сумма по заявкам не выше ёмкости. Сначала максимизируем число назначений, затем минимизируем взвешенную задержку. Это отдельная модель SEA. В интерактивной смене используются оперативные очереди с приоритетами и сроками.</p>
+<p class="equation">Максимизировать Σ x<sub>it</sub>, затем минимизировать Σ 20 w<sub>i</sub>(t − a<sub>i</sub>) x<sub>it</sub></p>
+<p><strong>Доказательство.</strong> Строим сеть источник → заявка → допустимый слот → сток. Целочисленные потоки взаимно однозначно соответствуют назначениям. Обратные дуги остаточной сети позволяют пересмотреть ранний выбор. Начиная с нулевого потока, увеличение по кратчайшему остаточному пути сохраняет минимальную стоимость для каждого значения потока. Когда увеличивающий путь исчезает, поток максимален. Вместе эти свойства дают лексикографический оптимум. Малые задачи дополнительно сверены с полным перебором.</p>
+</details>
+<details><summary>3. Погодные предупреждения на историческом ряду</summary>
+<p>Для каждого часа <var>t</var> состояние <var>s</var> показывает, включён ли он в окно проверки. Потери <var>ℓ<sub>t</sub></var> сильнее штрафуют пропуск превышения ветра, чем лишнее предупреждение. <var>λ</var> — штраф за переключение состояния.</p>
+<p class="equation">D<sub>t</sub>(s) = ℓ<sub>t</sub>(s) + min<sub>p ∈ {0,1}</sub> [D<sub>t−1</sub>(p) + λ · 1(p ≠ s)]</p>
+<p><strong>Доказательство.</strong> Если убрать последний шаг из оптимальной последовательности, префикс обязан быть оптимален для своего последнего состояния. Иначе его замена уменьшила бы полную стоимость. Рекурсия перебирает обоих возможных предшественников, а обратный проход восстанавливает оптимум за линейное время. Это обработка исторической записи. Демонстрационный порог не является правилом безопасности порта.</p>
+</details>
+<details><summary>4. Нагрузка 10 000 машин и задержки связи</summary>
+<p>Машины индексируются по ID. Доставка и подтверждение радиокоманд хранятся в двоичной куче. Из неё извлекаются только наступившие события, а при равном времени сохраняется порядок отправки. Одно событие стоит O(log C) при <var>C</var> ожидающих событиях. Допуск на ребро и поиск лидера используют фиксированное число обращений. Один проход по парку занимает O(N). Очередь сортируется при изменении состава или окна приоритета за O(Q log Q). На фиксированном графе работа с парком и очередями ограничена O(N log N) за шаг, отдельно от перестройки маршрутных деревьев и вывода данных.</p>
+<p>Дерево маршрутов требует O((S + A) log S), где <var>S</var> — состояния направленных участков, <var>A</var> — разрешённые переходы. Машины одного класса с общей целью и правами доступа используют одно дерево на снимок. Восстановление маршрута из <var>k</var> рёбер занимает O(k). Карта индексирует дороги и машины по метрическим ячейкам, группирует значки при отдалении и держит в селекторе до 100 совпадений плюс выбранную машину.</p>
+<p>В профиле на 10 000 машин 2 787 грузовиков начинают на нанесённых на карту подъездах. Остальные активны в очередях на внешних площадках. Выпуск ограничен. Координация ресурсов использует эвристику нагрузки, глобальная оптимальность для всей смены не доказана. Радиосвязь моделируется, а журнал хранит отправку, получение и подтверждение.</p>
+</details>
+<a class="cta proof-cta back-link" href="simulator.html">Вернуться к симулятору</a>
+</article>
+</main>
+</body>
+</html>

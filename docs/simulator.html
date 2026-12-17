@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="ca">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tarragona Port Lab | Centre de control</title>
 <meta name="description" content="Simulador de trànsit i operacions del Port de Tarragona.">
 <link rel="stylesheet" href="sim.css">
+<script defer src="sim-i18n.js"></script>
 <script defer src="sim-map.js"></script>
 <script defer src="sim-engine.js"></script>
 <script defer src="sim-ui.js"></script>
@@ -14,7 +15,7 @@
 <header class="top">
   <a class="brand" href="simulator.html" aria-label="Tarragona Port Lab"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Port Lab</b></span></a>
   <span class="where">Centre de control · Tarragona</span>
-  <nav aria-label="Navegació"><a href="tarragona.html">Models</a><a href="#journal">Registre</a></nav>
+  <nav aria-label="Navegació"><a class="math-link" href="models.html">Models</a><a href="#journal">Registre</a><label class="sr" for="language">Idioma</label><select id="language" aria-label="Idioma"><option value="en" selected>EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav>
 </header>
 <main>
   <div class="headline">
@@ -23,19 +24,21 @@
   </div>
   <section class="layout" aria-label="Mapa i control de vehicles">
     <div class="map-card">
-      <div class="map-head"><div><span class="live-dot"></span><strong>Mapa operatiu</strong><small> Ortofoto 2025 · ETRS89 / UTM 31N</small></div><div class="map-stat"><b id="active">0</b> en operació <b id="done">0</b> completats</div></div>
+      <div class="map-head"><div><span class="live-dot"></span><strong>Mapa operatiu</strong><small> Ortofoto 2025 · ETRS89 / UTM 31N</small></div><div class="map-stat"><b id="active">0</b> en operació <b id="done">0</b> completats <b id="staged">0</b> en espera exterior</div></div>
       <div class="map-view">
         <canvas id="map" aria-label="Mapa del Port de Tarragona amb vehicles simulats. Podeu seleccionar el vehicle amb el selector del tauler." role="img"></canvas>
-        <div class="map-tools" aria-label="Controls del mapa"><button type="button" id="zoom-in" aria-label="Amplia el mapa">+</button><button type="button" id="zoom-out" aria-label="Allunya el mapa">−</button><button type="button" id="fit" aria-label="Mostra tot el port">⌖</button><button type="button" id="road-tool" aria-pressed="false">Talla una via</button></div>
+        <div class="map-tools" aria-label="Controls del mapa"><button type="button" id="zoom-in" aria-label="Amplia el mapa">+</button><button type="button" id="zoom-out" aria-label="Allunya el mapa">−</button><button type="button" id="fit" aria-label="Mostra tot el port">⌖</button><button type="button" id="focus-vehicle">Centra el vehicle</button><button type="button" id="detail">Detall vial</button><button type="button" id="road-tool" aria-pressed="false">Talla una via</button></div>
         <div id="map-hint" class="map-hint" hidden></div>
         <div id="tooltip" class="tooltip" hidden></div>
         <div id="scale" class="scale"><span></span><b>500 m</b></div>
       </div>
+      <p class="map-guide">Mapa: arrossega per moure’t, fes zoom amb la roda o amb dos dits.</p>
       <div class="map-foot"><span><i class="swatch blue"></i> Camió <i class="swatch orange"></i> Prioritari <i class="swatch red"></i> Tall <i class="swatch white"></i> Control</span><span><a href="https://www.icgc.cat/es/Geoinformacion-i-mapas/Datos-y-productos/Imagen/Ortofoto-Territorial">ICGC · CC BY 4.0</a> <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></span></div>
     </div>
     <aside class="panel">
       <div class="panel-head"><p class="kicker">Despatx</p><h2>Vehicle i ràdio</h2></div>
-      <label for="fleet">Selecciona un vehicle</label><select id="fleet"></select>
+      <label for="fleet-search">Cerca per identificador</label><input id="fleet-search" placeholder="TG-10000" autocomplete="off"><label for="fleet">Selecciona un vehicle</label><select id="fleet"></select>
+      <p class="fine selection-note">El vehicle seleccionat mostra la ruta, la càrrega i la conversa amb el conductor.</p>
       <div id="manifest" class="manifest"></div>
       <form id="radio">
         <div class="row"><label for="action">Ordre<select id="action"><option value="priority">Canvia la prioritat</option><option value="redirect">Canvia el destí</option><option value="reroute">Recalcula la ruta</option><option value="hold">Atura a la cruïlla següent</option><option value="resume">Continua</option><option value="message">Instrucció de ràdio</option><option value="cancel">Cancel·la el transport</option></select></label><label for="latency">Latència (s)<input id="latency" type="number" min="1" max="120" value="12" required></label></div>
@@ -45,6 +48,11 @@
         <button id="issue" class="primary stretch" type="submit">Envia l’ordre</button>
       </form>
       <output id="radio-state" class="signal" aria-live="polite"></output>
+      <section class="driver-chat" aria-labelledby="conversation-title">
+        <h3 id="conversation-title">Conversa amb el conductor</h3>
+        <ol id="conversation" aria-live="polite"></ol>
+        <form id="chat-form"><label for="chat-message">Escriu al conductor<input id="chat-message" maxlength="160" required></label><button class="primary" type="submit">Envia missatge</button></form>
+      </section>
     </aside>
   </section>
   <section class="incident-bar" aria-label="Escenari i incidències">
@@ -55,7 +63,7 @@
       <button id="batch" type="button">Recalcula el flux</button>
     </div>
     <label for="policy" class="policy">Estratègia<select id="policy"><option value="manual">Manual</option><option value="baseline">Ordre d’arribada</option><option value="independent">Prioritat local</option><option value="joint">Coordinació</option></select></label>
-    <button id="reset" type="button">Reinicia</button>
+    <label for="workload" class="policy">Càrrega<select id="workload"><option value="100">100</option><option value="10000">10 000</option></select></label><button id="reset" type="button">Reinicia</button>
   </section>
   <div class="lower">
     <section class="panel" aria-labelledby="schedule-title"><div class="panel-head tight"><p class="kicker">Recursos</p><h2 id="schedule-title">Operacions i cues</h2></div>
@@ -71,9 +79,14 @@
     <button id="benchmark" class="primary" type="button">Executa la comparació</button><output id="bench-state" aria-live="polite"></output>
     <div class="table-wrap"><table id="comparison" hidden><thead><tr><th scope="col">Mètrica</th><th scope="col">Arribada</th><th scope="col">Prioritat local</th><th scope="col">Coordinació</th><th scope="col">El teu torn</th></tr></thead><tbody></tbody></table></div>
   </section>
-  <details class="panel bridge" id="telegram"><summary>Connexió amb Telegram</summary>
-    <p>En el servidor Go, una sessió autoritzada pot enviar l’estat del torn al bot i rebre ordres. La versió estàtica funciona de manera autònoma.</p>
-    <form id="bridge-form"><label for="bridge-key">Clau del despatx (sessió)<input id="bridge-key" type="password" autocomplete="off"></label><button type="submit">Connecta el despatx</button></form>
+  <details class="panel bridge" id="model-notes"><summary>Models i fonts</summary>
+    <p>Les rutes utilitzen un graf dirigit i restriccions d’accés. El perfil de 10 000 vehicles distribueix els camions entre trams amb capacitat i cues exteriors.</p>
+    <p>El detall vial vectorial conserva la nitidesa. Les amplades de carril sense mesura publicada es modelen a 3,25 m.</p>
+    <p><a class="math-link" href="models.html">Models de validació</a> · <a href="https://www.porttarragona.cat/ca/port/situacio-accessos">Accessos oficials del port ↗</a></p>
+  </details>
+  <details class="panel bridge" id="telegram"><summary>Alertes de Telegram</summary>
+    <p>Telegram està desactivat. La integració és només per enviar alertes.</p>
+    <form id="bridge-form" hidden><label for="bridge-key">Clau del despatx (sessió)<input id="bridge-key" type="password" autocomplete="off"></label><button type="submit">Connecta el despatx</button></form>
     <output id="bridge-state" class="fine" aria-live="polite"></output>
   </details>
 </main>

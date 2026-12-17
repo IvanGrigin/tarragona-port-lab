@@ -30,3 +30,5 @@ node --test test_sim_engine.cjs
 Rebuild map data with Python and `pyproj` via `python3 build_sim_map.py`. The offline package contains the generated map and georeferenced ICGC image.
 
 [Published simulator](https://ivangrigin.github.io/tarragona-port-lab/) · [VPS and optional Telegram setup](DEPLOYMENT.md)
+
+[Scale, map, languages and alert-only Telegram](SCALE.md) · [Proofs in the public simulator](https://ivangrigin.github.io/tarragona-port-lab/models.html)
