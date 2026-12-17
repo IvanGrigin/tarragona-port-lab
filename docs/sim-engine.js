@@ -552,6 +552,7 @@
     changeStage(v,stage,goal){
       v.stage=stage;v.goal=goal;v.route=[];
       this.routeTo(v,goal);
+      if(stage==='yard'&&this.mode==='joint'&&v.priority>=PRIORITY)this.urgentDispatch=true;
     }
     arrive(v){
       const resource=this.byResource.get(v.stage==='yard'?v.terminal:v.stage);
@@ -587,6 +588,13 @@
       if(this.mode==='independent') return b.priority-a.priority||a.queuedAt-b.queuedAt;
       if(this.mode==='joint'&&(a.priority>=PRIORITY)!==(b.priority>=PRIORITY))
         return a.priority>=PRIORITY?-1:1;
+      if(this.mode==='joint'&&a.stage==='yard'&&b.stage==='yard'){
+        // Within each priority band, give long waits precedence after one hour.
+        if(this.t-Math.min(a.queuedAt,b.queuedAt)>=3600)return a.queuedAt-b.queuedAt;
+        // Weighted shortest processing time with one extra point per 30 s of waiting.
+        const rank=v=>(100+v.priority+(this.t-v.queuedAt)/30)/v.spec.seconds;
+        return rank(b)-rank(a)||a.queuedAt-b.queuedAt;
+      }
       const score=v=>v.priority+(this.t-v.queuedAt)/55+Math.max(0,720-(v.due-this.t))/45;
       return score(b)-score(a)||a.queuedAt-b.queuedAt;
     }
@@ -696,7 +704,10 @@
           else if(['queued','hold','blocked','staged'].includes(v.phase)) v.wait++;
         }
         for(const r of this.resources) this.serve(r);
-        if(this.mode==='joint'&&this.t%180===0) this.rebalance();
+        if(this.mode==='joint'&&(this.t%180===0||this.urgentDispatch)){
+          this.rebalance(this.t%180!==0);
+          this.urgentDispatch=false;
+        }
         this.maxQueue=Math.max(this.maxQueue,this.resources.reduce((n,r)=>n+r.queue.length,0));
         this.replayTick();
       }
@@ -767,6 +778,16 @@
       for(const q of r.queue)if(!q.manualHold)work+=this.duration(q,r);
       return work;
     }
+    priorityWork(r,v){
+      // A priority truck can pass ordinary queued jobs but cannot preempt work in service.
+      const slots=r.active.map(a=>a.remaining);
+      while(slots.length<r.capacity)slots.push(0);
+      for(const q of r.queue.order(this.t,(a,b)=>this.queueOrder(a,b))){
+        if(q.id===v.id||q.priority<PRIORITY)break;
+        slots[slots.indexOf(Math.min(...slots))]+=this.duration(q,r);
+      }
+      return Math.min(...slots)*this.resourceCap(r);
+    }
     workAhead(r,v){
       let work=r.active.reduce((sum,a)=>sum+a.remaining,0);
       for(const q of r.queue.order(this.t,(a,b)=>this.queueOrder(a,b))){
@@ -792,7 +813,7 @@
       const start=this.availableFrom(r,Math.max(arrive,cleared),true);
       return Number.isFinite(start)?start-arrive:Infinity;
     }
-    terminalOptions(v,loads){
+    terminalOptions(v,loads,includeRisk=true){
       if(!v||v.manualHold||['out'].includes(v.stage)||['done','cancelled','staged','servicing'].includes(v.phase))return [];
       let probe={...v},prefix=0,prefixM=0,preTravel=0,preWait=0,preService=0;
       if(v.edge!==null){
@@ -818,7 +839,7 @@
         const r=this.byResource.get(id),haul=this.travel(probe,r.node);
         if(!haul)return {id,reason:'No road path'};
         const toYard=prefix+haul.seconds;
-        const queuedWork=r.queue.items.has(v.id)?this.workAhead(r,v):(loads?.get(id)??this.load(r));
+        const queuedWork=this.mode==='joint'&&v.priority>=PRIORITY?this.priorityWork(r,v):r.queue.items.has(v.id)?this.workAhead(r,v):(loads?.get(id)??this.load(r));
         const waiting=this.waitEstimate(r,queuedWork,toYard);
         if(!Number.isFinite(waiting))return {id,reason:'Resource closed'};
         const out=this.travel({...probe,node:r.node,entryWay:haul.last?.[2]??probe.entryWay,previousNode:haul.last?.[0]??probe.previousNode},this.map.gates.exit);
@@ -837,7 +858,7 @@
           costs.delay*(1+v.priority/100)*delay/3600+(id!==v.terminal?costs.change:0);
         const travel=preTravel+haul.seconds+out.seconds,wait=preWait+waiting+pause+exitWait,service=preService+this.duration(v,r)+this.duration(v,gate);
         return {id,arrival:this.t+toYard,finish,waiting,pause,metres,delay,cost,travel,wait,service,
-          fuel:fuelLitres(v,metres,wait),risk:this.optionRisk(v,{id,travel,wait,service})};
+          fuel:fuelLitres(v,metres,wait),risk:includeRisk?this.optionRisk(v,{id,travel,wait,service}):undefined};
       });
     }
     // Monte Carlo arrival risk. Mean-one log-normal noise per component; the noise levels are assumptions.
@@ -849,7 +870,7 @@
       const finish=Array.from({length:samples},()=>this.t+travel*factor(RISK.travel)+wait*factor(RISK.wait)+service*factor(RISK.service)).sort((a,b)=>a-b);
       return {mean:finish.reduce((a,b)=>a+b,0)/samples,p95:finish[Math.ceil(.95*samples)-1],late:finish.filter(x=>x>v.due).length/samples};
     }
-    rebalance(){
+    rebalance(urgentOnly=false){
       const pool=this.resources.filter(r=>this.pin.has(r.id));
       const loads=new Map(pool.map(r=>[r.id,this.load(r)]));
       // Count inbound commitments even if a driver is still in the radio cooldown.
@@ -858,7 +879,7 @@
         if(v.stage!=='yard'||v.manualHold||!['driving','queued','blocked'].includes(v.phase))continue;
         const r=this.byResource.get(v.terminal);
         if(v.phase==='driving')loads.set(r.id,loads.get(r.id)+this.duration(v,r));
-        if(v.kind==='inspection'||this.pending.has(v.id+':redirect'))continue;
+        if((urgentOnly&&v.priority<PRIORITY)||v.kind==='inspection'||this.pending.has(v.id+':redirect'))continue;
         const disrupted=v.phase==='blocked'||!this.capacityAt(r);
         if(!disrupted&&(v.redirects||v.phase==='queued'))continue;
         if(this.t>=(v.nextRebalance||0)||disrupted)inbound.push(v);
@@ -868,14 +889,19 @@
         const r=this.byResource.get(v.terminal);
         // Remove the candidate's own work before comparing destinations.
         if(v.phase==='driving')loads.set(r.id,loads.get(r.id)-this.duration(v,r));
-        const options=this.terminalOptions(v,loads);
+        const options=this.terminalOptions(v,loads,false);
         const current=options.find(x=>x.id===v.terminal);
-        const best=options.filter(x=>!x.reason).sort((a,b)=>a.cost-b.cost)[0];
+        const urgent=v.priority>=PRIORITY;
+        const best=options.filter(x=>!x.reason).sort((a,b)=>
+          (urgent?a.delay-b.delay:0)||a.cost-b.cost)[0];
         let target=r;
-        const margin=2+this.scenario.costs.change*v.redirects;
-        if(best&&best.id!==r.id&&(current.reason||
-          (current.cost-best.cost>margin&&best.finish<current.finish))&&
-          this.send(v.id,{action:'redirect',terminal:best.id,note:'Reequilibri de molles',
+        // Require additional savings of half a change fee.
+        const margin=this.scenario.costs.change*(.5+v.redirects);
+        const improves=best&&best.id!==r.id&&(current.reason||
+          (best.finish<current.finish&&(current.cost-best.cost>margin||(urgent&&best.delay<current.delay))));
+        // The cost decision needs no Monte Carlo. Sample only alternatives recorded for a proposed move.
+        if(improves)for(const o of options)if(!o.reason)o.risk=this.optionRisk(v,o);
+        if(improves&&this.send(v.id,{action:'redirect',terminal:best.id,note:'Reequilibri de molles',
             decision:{at:this.t,from:r.id,to:best.id,options}}, {source:'Coordinació'})){
           v.nextRebalance=this.t+600;
           target=this.byResource.get(best.id);

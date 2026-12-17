@@ -276,8 +276,9 @@ test('queue estimates charge only work ahead and preserve a place at an open ter
     Object.assign(v,{stage:'yard',node:r.node,terminal:r.id,priority:60-i,due:3600});
     s.arrive(v);
   }
-  assert.equal(s.workAhead(r,s.vehicles[0]),0);
-  assert.equal(s.workAhead(r,s.vehicles[1]),s.duration(s.vehicles[0],r));
+  const [first,second]=r.queue.order(s.t,(a,b)=>s.queueOrder(a,b));
+  assert.equal(s.workAhead(r,first),0);
+  assert.equal(s.workAhead(r,second),s.duration(first,r));
   s.rebalance();
   assert.equal(s.messages.length,0);
 });
@@ -317,4 +318,25 @@ test('coordinated queues protect priority jobs, FIFO still respects arrival orde
   assert(s.queueOrder(b,a)<0);
   s.mode='baseline';
   assert(s.queueOrder(b,a)>0);
+});
+
+test('coordination serves shorter ordinary jobs first but falls back to arrival order after an hour',()=>{
+  const s=new Shift(map,{mode:'joint',quantity:2,script:false});
+  const [a,b]=s.vehicles;
+  for(const v of [a,b]){v.stage='yard';v.priority=40;}
+  a.kind='grain';a.spec=require('./docs/sim-engine.js').vehicles.grain;
+  b.kind='standard';b.spec=require('./docs/sim-engine.js').vehicles.standard;
+  s.t=1000;a.queuedAt=900;b.queuedAt=950;
+  assert(s.queueOrder(a,b)>0,'the shorter standard job goes first');
+  s.t=900+3600;
+  assert(s.queueOrder(a,b)<0,'after an hour the earlier arrival goes first');
+});
+
+test('a priority truck is estimated ahead of ordinary queued work',()=>{
+  const s=new Shift(map,{mode:'joint',quantity:6,script:false});
+  const r=s.byResource.get('central'),[urgent,...rest]=s.vehicles;
+  for(const v of rest){v.stage='yard';v.terminal='central';v.phase='queued';v.queuedAt=0;r.queue.push(v);}
+  urgent.priority=95;urgent.stage='yard';
+  assert(s.priorityWork(r,urgent)<s.load(r));
+  assert.equal(s.priorityWork(r,urgent),0);
 });
