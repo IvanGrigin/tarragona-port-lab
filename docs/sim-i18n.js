@@ -245,6 +245,28 @@ Anuncia previsió~Anunciar previsión~Announce forecast~Объявить про�
 Previsió per recurs~Previsión por recurso~Forecast by resource~Прогноз по ресурсам
 Recurs~Recurso~Resource~Ресурс
 Ara~Ahora~Now~Сейчас
+Conductors atesos al centre d’acreditació (D)~Conductores atendidos en el centro de acreditación (D)~Drivers served at the accreditation centre (D)~Водителей обслужено в центре аккредитации (D)
+Temps al centre d’acreditació, mitjana (min)~Tiempo en el centro de acreditación, media (min)~Time at the accreditation centre, mean (min)~Время в центре аккредитации, среднее (мин)
+Contenidor o càrrega general~Contenedor o carga general~Container or general cargo~Контейнер или генеральный груз
+Farina de soja i oleaginoses~Harina de soja y oleaginosas~Soybean and oilseed meal~Соевый и масличный шрот
+Oli vegetal~Aceite vegetal~Vegetable oil~Растительное масло
+Fruita i peribles~Fruta y perecederos~Fruit and perishables~Фрукты и скоропортящиеся
+Càrrega pendent d’inspecció PIF~Carga pendiente de inspección PIF~Cargo pending PIF inspection~Груз, ожидающий досмотра PIF
+Portacontenidors o lona~Portacontenedores o lona~Container chassis or curtainsider~Контейнеровоз или тентовый
+Bolquet~Volquete~Tipper~Самосвал
+Cisterna~Cisterna~Tanker~Цистерна
+Frigorífic~Frigorífico~Reefer~Рефрижератор
+Portacontenidors~Portacontenedores~Container chassis~Контейнеровоз
+Furgoneta o rígid~Furgoneta o rígido~Van or rigid truck~Фургон или одиночный грузовик
+Moll de Castella · agroalimentari~Muelle de Castilla · agroalimentario~Moll de Castella · agri-food~Причал Кастелья · агропродукция
+Moll de Castella~Muelle de Castilla~Moll de Castella~Причал Кастелья
+agroalimentari~agroalimentario~agri-food~агропродукция
+Moll d’Aragó i Navarra · agroalimentari i granel~Muelles de Aragón y Navarra · agroalimentario y granel~Moll d’Aragó and Navarra · agri-food and bulk~Причалы Араго и Наварра · агропродукция и навалочные грузы
+Moll d’Aragó i Navarra~Muelles de Aragón y Navarra~Moll d’Aragó and Navarra~Причалы Араго и Наварра
+agroalimentari i granel~agroalimentario y granel~agri-food and bulk~агропродукция и навалочные грузы
+Punt d’inspecció fronterera (PIF)~Puesto de inspección fronteriza (PIF)~Border inspection post (PIF)~Пункт пограничного досмотра (PIF)
+Centre d’acreditació (D)~Centro de acreditación (D)~Accreditation centre (D)~Центр аккредитации (D)
+posició aproximada~posición aproximada~approximate position~примерное положение
 Prototip de passi digital~Prototipo de pase digital~Digital pass prototype~Прототип цифрового пропуска
 Repte 2 · Acreditació~Reto 2 · Acreditación~Challenge 2 · Accreditation~Задание 2 · Аккредитация
 Accés i acreditació prèvia~Acceso y acreditación previa~Access and pre-arrival accreditation~Въезд и аккредитация до приезда
@@ -253,7 +275,7 @@ Conductors ocasionals sense targeta~Conductores ocasionales sin tarjeta~Occasion
 Acreditats abans d’arribar~Acreditados antes de llegar~Accredited before arrival~С допуском до приезда
 Compara l’accés~Comparar acceso~Compare access~Сравнить въезд
 Aplica al torn~Aplicar al turno~Apply to the shift~Применить к смене
-Temps de carril suposats, sense dades mesurades del port: targeta 47 s, ocasional sense acreditació 47 + 480 s, acreditació digital amb lectura de matrícula 20 s.~Tiempos de carril supuestos, sin datos medidos del puerto: tarjeta 47 s, ocasional sin acreditación 47 + 480 s, acreditación digital con lectura de matrícula 20 s.~Assumed lane times, no measured port data: card holder 47 s, occasional driver without accreditation 47 + 480 s, digital accreditation with plate recognition 20 s.~Время на полосе — допущения, замеров порта нет: с картой 47 с, разовый без аккредитации 47 + 480 с, цифровой допуск с распознаванием номера 20 с.
+Temps suposats, sense dades mesurades del port: targeta 47 s al carril; ocasional sense acreditació 47 + 60 s al carril i 420 s al centre d’acreditació (D); acreditació digital amb lectura de matrícula 20 s.~Tiempos supuestos, sin datos medidos del puerto: tarjeta 47 s en el carril; ocasional sin acreditación 47 + 60 s en el carril y 420 s en el centro de acreditación (D); acreditación digital con lectura de matrícula 20 s.~Assumed times, no measured port data: card holder 47 s at the lane; occasional driver without accreditation 47 + 60 s at the lane and 420 s at the accreditation centre (D); digital accreditation with plate recognition 20 s.~Время — допущения, замеров порта нет: с картой 47 с на полосе; разовый водитель без аккредитации 47 + 60 с на полосе и 420 с в центре аккредитации (D); цифровой допуск с распознаванием номера 20 с.
 Sense acreditació prèvia~Sin acreditación previa~No pre-arrival accreditation~Без аккредитации до приезда
 Espera al control d’entrada, mitjana (min)~Espera en el control de entrada, media (min)~Entry gate wait, mean (min)~Ожидание на въездном КПП, среднее (мин)
 Espera al control d’entrada, P95 / màx. (min)~Espera en el control de entrada, P95 / máx. (min)~Entry gate wait, P95 / max (min)~Ожидание на въездном КПП, P95 / макс. (мин)
@@ -321,7 +343,7 @@ Llindars de demostració. Vermell: capacitat zero. Taronja: meitat. Recuperació
       ['priority','Canvia la prioritat'],['redirect','Canvia el destí'],['reroute','Recalcula la ruta'],
       ['hold','Atura a la cruïlla següent'],['resume','Continua'],['message','Instrucció de ràdio'],['cancel','Cancel·la el transport'],
       ['applied','rebuda · confirmació en trànsit'],['acknowledged','confirmada'],['rejected','rebutjada'],['declined','rebutjada'],
-      ['west','PIF inspection area'],['central','Central quay yard'],['navarra','Navarra quay yard']
+      ['west','Punt d’inspecció fronterera (PIF)'],['central','Moll de Castella · agroalimentari'],['navarra','Moll d’Aragó i Navarra · agroalimentari i granel']
     ]);
     return value.split(' · ').map(part=>{
       const at=part.match(/^recepció (.+)$/);

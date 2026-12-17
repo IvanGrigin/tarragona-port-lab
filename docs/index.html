@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tarragona Port Lab | Centre de control</title>
 <meta name="description" content="Simulador de trànsit i operacions del Port de Tarragona.">
-<link rel="stylesheet" href="sim.css?v=t18">
-<script defer src="sim-i18n.js?v=t18"></script>
-<script defer src="sim-map.js"></script>
-<script defer src="sim-engine.js?v=t18"></script>
-<script defer src="sim-ui.js?v=t18"></script>
+<link rel="stylesheet" href="sim.css?v=t25">
+<script defer src="sim-i18n.js?v=t25"></script>
+<script defer src="sim-map.js?v=t25"></script>
+<script defer src="sim-engine.js?v=t25"></script>
+<script defer src="sim-ui.js?v=t25"></script>
 <script defer src="comments.js?v=t21"></script>
 </head>
 <body>
@@ -35,7 +35,7 @@
         <div id="scale" class="scale"><span></span><b>500 m</b></div>
       </div>
       <p class="map-guide">Mapa: arrossega per moure’t; zoom amb Ctrl/⌘ + roda, pessic o +/−. Al mòbil, dos dits.</p>
-      <div class="map-foot"><span><i class="swatch blue"></i> Camió <i class="swatch orange"></i> Prioritari <i class="swatch red"></i> Tall <i class="swatch white"></i> Control</span><span><a href="https://www.icgc.cat/es/Geoinformacion-i-mapas/Datos-y-productos/Imagen/Ortofoto-Territorial">ICGC · CC BY 4.0</a> <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></span></div>
+      <div class="map-foot"><span id="cargo-legend" class="cargo-legend"></span><span><i class="swatch orange-ring"></i> Prioritari <i class="swatch red"></i> Tall <i class="swatch white"></i> Control</span><span><a href="https://www.icgc.cat/es/Geoinformacion-i-mapas/Datos-y-productos/Imagen/Ortofoto-Territorial">ICGC · CC BY 4.0</a> <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></span></div>
     </div>
     <aside class="panel">
       <div class="panel-head"><p class="kicker">Despatx</p><h2>Vehicle i ràdio</h2></div>
@@ -88,7 +88,7 @@
     </div>
     <div class="toolbar"><button id="access-compare" class="primary" type="button">Compara l’accés</button><button id="access-apply" type="button">Aplica al torn</button><output id="access-state" aria-live="polite"></output></div>
     <div class="table-wrap"><table id="access-table" hidden></table></div>
-    <p class="fine">Temps de carril suposats, sense dades mesurades del port: targeta 47 s, ocasional sense acreditació 47 + 480 s, acreditació digital amb lectura de matrícula 20 s.</p><p class="fine"><a href="pass.html">Prototip de passi digital</a></p>
+    <p class="fine">Temps suposats, sense dades mesurades del port: targeta 47 s al carril; ocasional sense acreditació 47 + 60 s al carril i 420 s al centre d’acreditació (D); acreditació digital amb lectura de matrícula 20 s.</p><p class="fine"><a href="pass.html">Prototip de passi digital</a></p>
   </section>
   <details class="panel compare" id="dispatch-scenario"><summary>Edita l’escenari</summary>
     <p>Configura arribades, incidències, prioritats i tarifes simulades. Aplicar reinicia el torn.</p>

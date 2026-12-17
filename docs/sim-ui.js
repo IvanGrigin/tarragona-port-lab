@@ -38,7 +38,15 @@ function nearbyRoads(x1,y1,x2,y2){
   gridRange(minX,minY,maxX,maxY,key=>roadGrid.get(key)?.forEach(i=>items.add(i)));
   return items;
 }
-const color=v=>v.priority>=70?'#ffab65':v.phase==='queued'?'#f5f8fe':'#7fcaff';
+// Colour shows the cargo class; priority 70+ is drawn as an orange outline.
+const CARGO_COLORS={standard:'#8accff',grain:'#f2c94c',meal:'#c99a62',oil:'#8fdc7c',chilled:'#78e2ea',inspection:'#d3a4ff',urgent:'#ff8a8c'};
+const color=v=>CARGO_COLORS[v.kind]||'#8accff';
+function renderLegend(){
+  $('cargo-legend').replaceChildren(...Object.entries(PortSim.vehicles).map(([kind,spec])=>{
+    const item=document.createElement('span'),sw=document.createElement('i');
+    sw.className='swatch';sw.style.background=CARGO_COLORS[kind];item.append(sw,' '+L(spec.cargo));return item;
+  }));
+}
 const shown=v=>!['scheduled','staged','done','cancelled'].includes(v.phase);
 const status={scheduled:'Programat',staged:'En espera exterior',driving:'En ruta',queued:'En cua',servicing:'En servei',hold:'Aturat',blocked:'Ruta tallada',done:'Completat',cancelled:'Cancel·lat'};
 const [dest, fleet]=[$('destination'),$('fleet')];
@@ -197,7 +205,7 @@ function drawMap(){
     polyline(path,'#081521',6);
     polyline(path,'#ffb778',3);
   }
-  for(const [name,p] of portMap.pins) marker(p,name,'#f8f2e7',4);
+  for(const [name,p] of portMap.pins) marker(p,name.includes('(D)')?`${L(name)} · ${L('posició aproximada')}`:L(name),name.includes('(D)')?'#ffd166':'#f8f2e7',4);
   marker(portMap.nodes[portMap.gates.entry],L('Control Eix · camions'),'#fff',6,-25);
   if(sim.stress&&view.z<.8)portMap.origins.forEach(([name,node],i)=>{
     const staged=Math.max(0,sim.staging[i].length-sim.stagingCursor[i]);
@@ -251,7 +259,8 @@ function drawMap(){
       ctx.fillStyle='#263a49';ctx.fillRect(w*.38,-h*.33,w*.06,h*.66);
     }else {ctx.fillRect(-w*.5,-h*.5,w,h);ctx.strokeRect(-w*.5,-h*.5,w,h);}
     ctx.fillStyle='#152a3a';ctx.fillRect(w*.20,-h*.34,w*.12,h*.68);
-    if(pick){ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.strokeRect(-w*.5-2,-h*.5-2,w+4,h+4);}
+    if(v.priority>=70){ctx.strokeStyle='#ffab65';ctx.lineWidth=2;ctx.strokeRect(-w*.5-1,-h*.5-1,w+2,h+2);}
+    if(pick){ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.strokeRect(-w*.5-3,-h*.5-3,w+6,h+6);}
     ctx.restore();
     if(count>1) label(String(count),x,y,'#fff',-20);
     else if(pick) label(v.id,x,y,'#ffbd87',10);
@@ -334,7 +343,7 @@ canvas.addEventListener('pointermove',e=>{
   tip.hidden=!item||roadMode;
   if(item&&!roadMode){
     const v=item.v;
-    tip.textContent=`${v.id} · ${L(status[v.phase])}\n${L(v.spec.cargo)}\n${v.spec.mass} t · ${L('Prioritat')} ${v.priority}${item.count>1?' · '+L('grup')+' '+item.count:''}`;
+    tip.textContent=`${v.id} · ${L(status[v.phase])}\n${L(v.spec.cargo)} · ${L(v.spec.body)}\n${v.spec.mass} t · ${L('Prioritat')} ${v.priority}${item.count>1?' · '+L('grup')+' '+item.count:''}`;
     tip.style.left=`${Math.min(x+12,width-158)}px`;tip.style.top=`${Math.max(3,Math.min(y+12,height-74))}px`;
   }
 });
@@ -421,6 +430,7 @@ lang.onchange=()=>{
   activeManifest();lastFleet='';lastVersion=-1;forcePaint++;
   renderLogs();
   syncMathLinks();
+  renderLegend();
 };
 $('radio').onsubmit=e=>{
   e.preventDefault();
@@ -519,7 +529,7 @@ function updatePanel(){
     const manifest=$('manifest'),title=document.createElement('strong');
     const cargo=document.createElement('p'),line=document.createElement('p'),notes=document.createElement('p');
     title.textContent=`${v.id} · ${L(status[v.phase])}`;
-    cargo.textContent=`${L(v.spec.cargo)} · ${v.spec.mass} t`;
+    cargo.textContent=`${L(v.spec.cargo)} · ${L(v.spec.body)} · ${v.spec.mass} t`;
     const edge=v.edge===null?null:portMap.edges[v.edge];
     line.textContent=`P${v.priority} · ${L(stages[v.stage])} · ${L(sim.pin.get(v.terminal)[1])} · ${Math.round(v.dist)} m`;
     notes.className='manifest-note';
@@ -789,6 +799,9 @@ $('access-compare').onclick=async()=>{
       [L('Espera al control d’entrada, mitjana (min)'),m(before.gateMean),m(after.gateMean)],
       [L('Espera al control d’entrada, P95 / màx. (min)'),`${m(before.gateP95)} / ${m(before.gateMax)}`,`${m(after.gateP95)} / ${m(after.gateMax)}`],
       [L('Cua màxima al control d’entrada'),before.gatePeak,after.gatePeak],
+      [L('Conductors atesos al centre d’acreditació (D)'),before.centreServed,after.centreServed],
+      [L('Temps al centre d’acreditació, mitjana (min)'),m(before.centreTime),m(after.centreTime)],
+      [L('Distància total (km)'),before.km.toFixed(0),after.km.toFixed(0)],
       [L('Completats'),before.done,after.done],
       [L('Espera mitjana (min, incl. oberts)'),m(before.wait),m(after.wait)],
       [L('Gasoil estimat (L)'),before.fuel.toFixed(0),after.fuel.toFixed(0)],
@@ -835,6 +848,7 @@ if(location.protocol==='https:'&&!location.hostname.endsWith('github.io')){
 }
 setInterval(()=>void bridge(),4000);
 
+renderLegend();
 restart();
 function animate(now){
   const dt=Math.min(.10,(now-last)/1000);

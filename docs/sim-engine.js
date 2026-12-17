@@ -54,13 +54,20 @@
     return [Math.floor(secs/3600),Math.floor(secs/60)%60,secs%60]
       .map(x=>String(x).padStart(2,'0')).join(':');
   };
+  // Cargo classes (keys shared with the cabinet server). size = [height, length, width] in metres.
+  // Terminals follow the official plan of concessions (Port Tarragona, May 2025): oils (Norel) and perishables (Fruport)
+  // at Moll de Castella, agri-food bulk at Castella and Aragó-Navarra, PIF inspection at the border inspection post.
   const vehicles={
-    standard:{cargo:'Contenidor estàndard', priority:40, mass:34, size:[4,16.5,2.55], seconds:300},
-    chilled:{cargo:'Mercaderia refrigerada', priority:60, mass:36, size:[4,16.5,2.55], seconds:260},
-    grain:{cargo:'Cereal a granel', priority:45, mass:39, size:[3.8,15.2,2.55], seconds:380},
-    inspection:{cargo:'Contenidor pendent d’inspecció', priority:50, mass:32, size:[3.9,15.4,2.5], seconds:430},
-    urgent:{cargo:'Recanvis d’operació urgents', priority:90, mass:20, size:[3.5,12,2.45], seconds:220}
+    standard:{cargo:'Contenidor o càrrega general', body:'Portacontenidors o lona', priority:40, mass:34, size:[4,16.5,2.55], seconds:300, terminals:['central','navarra']},
+    grain:{cargo:'Cereal a granel', body:'Bolquet', priority:45, mass:39, size:[3.8,15.2,2.55], seconds:380, terminals:['central','navarra']},
+    meal:{cargo:'Farina de soja i oleaginoses', body:'Bolquet', priority:45, mass:38, size:[3.8,15.2,2.55], seconds:400, terminals:['central','navarra']},
+    oil:{cargo:'Oli vegetal', body:'Cisterna', priority:50, mass:38, size:[3.9,16.5,2.55], seconds:520, terminals:['central']},
+    chilled:{cargo:'Fruita i peribles', body:'Frigorífic', priority:60, mass:36, size:[4,16.5,2.6], seconds:260, terminals:['central']},
+    inspection:{cargo:'Càrrega pendent d’inspecció PIF', body:'Portacontenidors', priority:50, mass:32, size:[3.9,15.4,2.5], seconds:430, terminals:['west']},
+    urgent:{cargo:'Recanvis d’operació urgents', body:'Furgoneta o rígid', priority:90, mass:20, size:[3.5,12,2.45], seconds:220, terminals:['central','navarra']}
   };
+  // Default demand mix of an agri-food port, repeated by truck number.
+  const MIX=['grain','standard','meal','grain','chilled','oil','standard','inspection'];
   const phases = new Set(['scheduled','staged','driving','queued','servicing','hold','blocked','done','cancelled']);
   const standardEvents=[
     [900,'ship',780],[1200,'forecast',[{at:2400,wind:23,gust:31,visibility:8000},{at:4500,wind:17,gust:23,visibility:10000}]],
@@ -97,7 +104,7 @@
       case 'closure': return typeof value==='number'?Number.isInteger(value)&&!!map.ways[value]:
         !!value&&Number.isInteger(value.way)&&!!map.ways[value.way]&&Number.isInteger(value.duration)&&
         value.duration>0&&value.duration<=86400&&(value.reopen===undefined||typeof value.reopen==='boolean');
-      case 'arrival': return !!value&&Object.hasOwn(vehicles,value.kind)&&map.terminals.some(t=>t[0]===value.terminal)&&
+      case 'arrival': return !!value&&Object.hasOwn(vehicles,value.kind)&&vehicles[value.kind].terminals.includes(value.terminal)&&map.terminals.some(t=>t[0]===value.terminal)&&
         Number.isInteger(value.origin)&&!!map.origins[value.origin]&&Number.isInteger(value.deadline)&&
         value.deadline>=0&&value.deadline<=86400;
       default:return false;
@@ -127,13 +134,14 @@
 
   // Access classes at the entry lane (assumed times, no measured gate data):
   // card holder 47 s, occasional driver without pre-accreditation 47 + 480 s, pre-accredited digital pass with plate recognition 20 s.
-  const ACCESS={card:47,none:47+480,pre:20};
+  // An occasional driver stops briefly at the lane (47 + 60 s) and is sent to the accreditation centre D (420 s, capacity 2).
+  const ACCESS={card:47,none:47+60,pre:20},ACCREDIT_SECONDS=420;
   function unit(seed,seq,salt){
     let h=(Math.imul(seed^0x9e3779b9,2654435761)+Math.imul(seq+1,40503)+salt*97)>>>0;
     h=Math.imul(h^(h>>>16),2246822507)>>>0;h=Math.imul(h^(h>>>13),3266489909)>>>0;
     return ((h^(h>>>16))>>>0)/4294967296;
   }
-  const stages = {gate:'Control d’entrada',weigh:'Bàscula',yard:'Operació al moll',out:'Control de sortida'};
+  const stages = {gate:'Control d’entrada',accred:'Centre d’acreditació (D)',weigh:'Bàscula',yard:'Operació al moll',out:'Control de sortida'};
 
   class Shift {
     constructor(map,{mode='manual',seed=723,script=true,seconds=7200,quantity=100,stress=false,scenario,actions=[]}={}) {
@@ -151,6 +159,7 @@
       this.weather={wind:16,gust:16,visibility:10000};this.forecasts=[];this.vesselUntil=0; this.craneOff=false; this.maxQueue=0; this.cpuMs=0;
       this.resources=[
         {id:'gate',label:'Eix · entrada',node:map.gates.entry,capacity:2},
+        ...(map.accred==null?[]:[{id:'accred',label:'Centre d’acreditació (D)',node:map.accred,capacity:2}]),
         {id:'weigh',label:'Control documental + bàscula',node:map.gates.entry,capacity:2},
         ...map.terminals.map(([id,label,node,wind,capacity])=>({id,label,node,wind,capacity})),
         {id:'out',label:'Eix · sortida',node:map.gates.exit,capacity:2}
@@ -256,11 +265,10 @@
     }
     add({at=this.t,kind,terminal,due,origin,quiet=false}={}) {
       const seq=this.nextSeq++;
-      const kinds=['standard','grain','chilled','standard','inspection'];
-      const type=kind||kinds[seq%kinds.length];
+      const type=kind||MIX[seq%MIX.length];
       const spec=vehicles[type];
       const start=this.map.origins[origin??seq%this.map.origins.length][1];
-      const target=terminal||(type==='inspection'?'west':this.map.terminals[seq%this.map.terminals.length][0]);
+      const target=terminal||spec.terminals[seq%spec.terminals.length];
       const share=this.scenario.accreditation,pre=unit(this.scenario.seed,seq,1)<share.pre;
       const access=pre?'pre':unit(this.scenario.seed,seq,2)<share.occasional?'none':'card';
       const v={id:`TG-${String(seq+1).padStart(3,'0')}`,kind:type,spec,priority:this.scenario.priorities[type],terminal:target,redirects:0,access,gateWait:null,
@@ -592,6 +600,7 @@
     }
     duration(v,r){
       if(r.id==='gate') return ACCESS[v.access||'card']+(v.kind==='inspection'?48:0);
+      if(r.id==='accred') return ACCREDIT_SECONDS;
       if(r.id==='weigh') return v.kind==='inspection'?180:63;
       if(r.id==='out') return 42;
       return v.spec.seconds;
@@ -626,7 +635,8 @@
         const v=item.v;
         item.record.end=this.t;
         this.event('service','Operació completada',r.label,v.id);
-        if(v.stage==='gate'){v.permit=true;this.changeStage(v,'weigh',r.node);}
+        if(v.stage==='gate'){v.permit=true;if(this.needsCentre(v))this.changeStage(v,'accred',this.map.accred);else this.changeStage(v,'weigh',r.node);}
+        else if(v.stage==='accred') this.changeStage(v,'weigh',this.map.gates.entry);
         else if(v.stage==='weigh') this.changeStage(v,'yard',this.pin.get(v.terminal)[2]);
         else if(v.stage==='yard') this.changeStage(v,'out',this.map.gates.exit);
         else {
@@ -639,6 +649,7 @@
         if(!v) break;
         r.queue.remove(v);
         if(r.id==='gate'&&v.gateWait===null)v.gateWait=this.t-v.queuedAt;
+        if(r.id==='accred')v.centreWait=this.t-v.queuedAt;
         v.phase='servicing';
         const duration=this.duration(v,r);
         const record={v:v.id,from:this.t,estimate:this.t+duration,end:null};
@@ -772,8 +783,9 @@
       }
     }
     compatible(v,terminal){
-      return this.pin.has(terminal)&&(v.kind!=='inspection'||terminal==='west');
+      return this.pin.has(terminal)&&v.spec.terminals.includes(terminal);
     }
+    needsCentre(v){return v.access==='none'&&this.byResource.has('accred');}
     travel(v,node){
       if(v.node===node)return {seconds:0,metres:0,last:null};
       const route=this.closed.size&&!this.stress?this.shortest(v,node):this.sharedShortest(v,node);
@@ -836,17 +848,16 @@
         prefixM=e[3]-v.progress;prefix=preTravel=prefixM/(Math.min(e[4],55)/3.6);
         probe={...probe,node:e[1],entryWay:e[2],previousNode:e[0],edge:null};
       }
-      if(v.stage==='gate'||v.stage==='weigh'){
-        const route=this.travel(probe,this.map.gates.entry);
+      // Stages still ahead before the yard: entry lane, the accreditation centre for occasional drivers, weighbridge.
+      const ahead=v.stage==='gate'?['gate',...(this.needsCentre(v)?['accred']:[]),'weigh']:v.stage==='accred'?['accred','weigh']:v.stage==='weigh'?['weigh']:[];
+      for(const stage of ahead){
+        const r=this.byResource.get(stage),route=this.travel(probe,r.node);
         if(!route)return [];
         prefix+=route.seconds;prefixM+=route.metres;preTravel+=route.seconds;
-        for(const stage of v.stage==='gate'?['gate','weigh']:['weigh']){
-          const r=this.byResource.get(stage);
-          const work=this.workAhead(r,v);
-          const wait=this.waitEstimate(r,work,prefix);
-          prefix+=wait+this.duration(v,r);preWait+=wait;preService+=this.duration(v,r);
-        }
-        probe={...probe,node:this.map.gates.entry,permit:true,entryWay:route.last?.[2]??probe.entryWay,previousNode:route.last?.[0]??probe.previousNode};
+        const work=this.workAhead(r,v);
+        const wait=this.waitEstimate(r,work,prefix);
+        prefix+=wait+this.duration(v,r);preWait+=wait;preService+=this.duration(v,r);
+        probe={...probe,node:r.node,permit:probe.permit||stage==='gate',entryWay:route.last?.[2]??probe.entryWay,previousNode:route.last?.[0]??probe.previousNode};
       }
       const costs=this.scenario.costs;
       return this.map.terminals.map(([id])=>{
@@ -894,7 +905,7 @@
         if(v.stage!=='yard'||v.manualHold||!['driving','queued','blocked'].includes(v.phase))continue;
         const r=this.byResource.get(v.terminal);
         if(v.phase==='driving')loads.set(r.id,loads.get(r.id)+this.duration(v,r));
-        if((urgentOnly&&v.priority<PRIORITY)||v.kind==='inspection'||this.pending.has(v.id+':redirect'))continue;
+        if((urgentOnly&&v.priority<PRIORITY)||v.spec.terminals.length<2||this.pending.has(v.id+':redirect'))continue;
         const disrupted=v.phase==='blocked'||!this.capacityAt(r);
         if(!disrupted&&(v.redirects||v.phase==='queued'))continue;
         if(this.t>=(v.nextRebalance||0)||disrupted)inbound.push(v);
@@ -948,7 +959,9 @@
       // Gate waits of trucks that reached the lane, plus open waits of trucks still queued at it.
       const gate=this.vehicles.filter(v=>v.at<=this.t).map(v=>v.gateWait??(v.stage==='gate'&&v.phase==='queued'?this.t-v.queuedAt:null)).filter(x=>x!==null).sort((a,b)=>a-b);
       const gateStats={gateMean:gate.length?gate.reduce((a,b)=>a+b,0)/gate.length:0,gateP95:gate[Math.max(0,Math.ceil(.95*gate.length)-1)]??0,
-        gateMax:gate.at(-1)??0,gatePeak:this.gatePeak||0,access:Object.fromEntries(['card','none','pre'].map(k=>[k,this.vehicles.filter(v=>v.at<=this.t&&v.access===k).length]))};
+        gateMax:gate.at(-1)??0,gatePeak:this.gatePeak||0,
+        centreServed:this.byResource.get('accred')?.history.length??0,
+        centreTime:(()=>{const c=this.vehicles.filter(v=>v.centreWait!=null);return c.length?c.reduce((a,v)=>a+v.centreWait+ACCREDIT_SECONDS,0)/c.length:0;})(),access:Object.fromEntries(['card','none','pre'].map(k=>[k,this.vehicles.filter(v=>v.at<=this.t&&v.access===k).length]))};
       return {...this.summary(),...gateStats,items,byKind,median:percentile(.5),p95:percentile(.95),maxWait:percentile(1),
         late,lateSeconds,onTime,cancelled,redirects,priorityLate:priorityLateCount,cost,fuel,co2:fuel*FUEL.co2PerLitre,idleHours:items.reduce((a,v)=>a+v.wait,0)/3600,decisions:structuredClone(this.decisions)};
     }
@@ -1006,7 +1019,7 @@
     const full=run(recording);
     return incidentList(recording).map(item=>({...item,delta:impactRow(full,run(withoutIncident(recording,item)))}));
   }
-  const api={ACCESS,Shift,FUEL,RISK,fuelLitres,incidentList,withoutIncident,impactRow,incidentImpact,clock,vehicles,stages,validateScenario,defaultCosts,defaultPriorities,LEVELS,LEVEL_NAMES,RESTART};
+  const api={ACCESS,ACCREDIT_SECONDS,MIX,Shift,FUEL,RISK,fuelLitres,incidentList,withoutIncident,impactRow,incidentImpact,clock,vehicles,stages,validateScenario,defaultCosts,defaultPriorities,LEVELS,LEVEL_NAMES,RESTART};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   else root.PortSim=api;
 })(globalThis);

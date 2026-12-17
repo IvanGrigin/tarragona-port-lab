@@ -45,6 +45,8 @@ Open `docs/challenges.html` to choose a challenge. Coal operation incidents and 
 
 ## Road experiment at a separate dispatch cutoff
 
+**Current results are in «Cargo classes and real terminals (T-0025)» below.** The tables in this section were measured with the earlier mix of five cargo classes, before T-0025, and are kept as history.
+
 Default 111-vehicle dispatch scenario, fixed 10:00 cutoff, no manual orders. The scenario announces a forecast at 08:20 for the 08:40 gusts and the 09:15 easing. Overtime clearance suppresses further arrivals. Costs are hypothetical (€1.10/km, €36 per waiting hour, €64 per late hour weighted by priority, €18 per terminal change).
 
 | Policy | Completed by 10:00 | Mean wait | Total distance | Terminal changes | Cost at cutoff | Backlog cleared |
@@ -65,6 +67,38 @@ Queue forecasts count work ahead of the selected truck. A single operation uses 
 
 The per-vehicle comparison describes complete simulated trajectories at the same clock time. It does not isolate a causal route effect from queueing or progress through different stages. Road-closure recalculation targets paths using the closed way, and fixed-snapshot routing includes a distance penalty.
 
-## Weather alert levels in the road simulator
+## Cargo classes and real terminals (T-0025)
+
+Terminals follow the official plan of concessions and terminals (Port Tarragona, third edition, May 2025): `central` is Moll de Castella (agri-food: Euroports, Noatum, Ership; vegetable oils at Norel; fruit and perishables at Fruport next to the root of the quay), `navarra` is Moll d’Aragó i Navarra (agri-food and bulk: Aralogic, Noatum, Bergé, Euroports bulk terminal), `west` is the border inspection post (PIF). The internal ids stay the same. The plan shows several agri-food concessions on Aragó-Navarra, so that yard now has two service positions like Castella (it had one).
+
+| Cargo class | Body | Service | Terminals |
+|---|---|---:|---|
+| Container or general cargo | container chassis or curtainsider | 300 s | Castella, Aragó-Navarra |
+| Bulk grain | tipper | 380 s | Castella, Aragó-Navarra |
+| Soybean and oilseed meal | tipper | 400 s | Castella, Aragó-Navarra |
+| Vegetable oil | tanker | 520 s | Castella |
+| Fruit and perishables | reefer | 260 s | Castella |
+| Cargo pending PIF inspection | container chassis | 430 s | PIF |
+| Urgent operating spares | van or rigid truck | 220 s | Castella, Aragó-Navarra |
+
+The default mix repeats grain, container, meal, grain, perishables, oil, container, PIF inspection. Service times, the mix and the second position at Aragó-Navarra are assumptions. Compatibility is enforced for the default assignment, redirects, coordination and scenario arrivals.
+
+The accreditation centre (D) is a service point inside the port, placed from page 2 of the plan next to the fuel station K (OSM node 839469124), about ±150 m; the map labels it as approximate. A driver without a port card and without pre-arrival accreditation stops 47 + 60 s at the lane, drives to D (420 s, two desks, assumption) and returns to the weighbridge.
+
+Five scenarios after T-0025, coordination against FIFO, cutoff 10:00 then clearance without new demand. The numbers changed against the earlier tables because of the new cargo mix and terminal rules, not because of a dispatch change.
+
+| Scenario | Completed FIFO → coordination | Mean wait (min) | P95 wait (min) | Cost at cutoff | Backlog cleared |
+|---|---|---|---|---|---|
+| 100/723 standard | 42 → 44 | 39.95 → 36.78 | 79.7 → 75.2 | €7,787 → €7,937 | 12:37:01 → 11:45:06 |
+| 100/723 without incidents | 67 → 75 | 18.86 → 12.93 | 50.5 → 53.4 | €3,197 → €2,890 | 11:28:01 → 10:43:06 |
+| 60/42 | 37 → 40 | 46.38 → 41.71 | 80.1 → 76.8 | €6,269 → €6,292 | 11:17:21 → 10:51:28 |
+| 140/17 | 42 → 44 | 33.55 → 30.84 | 79.8 → 75.0 | €7,925 → €8,125 | 13:23:21 → 12:15:51 |
+| 100/946 | 42 → 44 | 39.96 → 37.02 | 79.7 → 74.4 | €7,790 → €7,921 | 12:37:01 → 11:45:46 |
+
+Local priority on the standard shift: 45 completed, 40.16 min, €7,804. Coordination makes 27 terminal changes and drives 603 km against 543 km for FIFO. It clears the backlog 26 to 68 minutes earlier and is cheaper only without incidents; with incidents its cost at the cutoff is €23 to €200 higher than FIFO. Fewer trucks finish by 10:00 than before T-0025 because oil and meal take longer and the PIF post no longer serves general cargo.
+
+Pre-arrival accreditation with D, coordination, 20 % occasional drivers, standard shift: with 0 %, 50 % and 100 % accredited before arrival, 31, 18 and 0 drivers pass D and spend on average 18.1, 8.9 and 0 minutes there; 41, 43 and 44 trucks finish by 10:00; total distance is 682, 655 and 603 km. Gate-lane waiting stays under one minute in all three cases, because the delay moves from the lane to the centre.
+
+
 
 Each resource has its own level from its own limits: terminals use wind and gust (gust limit 1.35 × the wind limit), gates use visibility (200 m). Yellow from 80 % of a limit, orange from 90 % with half the service positions, red at the limit with none, then 10 minutes of recovery before work resumes. Visibility below 1 km slows trucks by 20 %, below 300 m by half. Started services keep their remaining time. The planner sees only forecasts already announced, and the alternatives panel uses them to estimate when a terminal reopens. These thresholds are demonstration values, not Port regulations.

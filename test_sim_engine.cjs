@@ -18,10 +18,10 @@ test('positions lie on the exact centreline and have metre-based motion',()=>{
 test('commands apply only after the configured delay and are acknowledged later',()=>{
   const s=new Shift(map,{script:false,quantity:1});
   s.step(1);
-  const v=s.vehicles[0];
+  const v=s.vehicles[0],before=v.priority;
   const m=s.send(v.id,{action:'priority',priority:96,note:'urgent'},{latency:17,readback:5});
   s.step(16);
-  assert.equal(v.priority,40);assert.equal(m.state,'pending');
+  assert.equal(v.priority,before);assert.equal(m.state,'pending');
   s.step(1);
   assert.equal(v.priority,96);assert.equal(m.state,'applied');
   s.step(4);assert.equal(m.state,'applied');
@@ -75,19 +75,20 @@ test('gusts alone trigger red, orange halves capacity, and visibility closes the
 test('only an announced forecast moves the coordinated terminal choice ahead of a restriction',()=>{
   const decide=announce=>{
     const s=new Shift(map,{mode:'joint',quantity:1,script:false});
-    const v=s.vehicles[0];v.terminal='central';v.kind='standard';
+    // A standard truck may use Castella or Aragó-Navarra; a gust closes Navarra (limit 20) but only slows Castella (21).
+    const v=s.vehicles[0];v.kind='standard';v.spec=require('./docs/sim-engine.js').vehicles.standard;v.terminal='navarra';
     while(v.stage!=='yard'&&s.t<3000)s.step();
-    const arrival=s.terminalOptions(v).find(o=>o.id==='central').arrival;
-    const storm=[{at:arrival-30,wind:22,gust:28,visibility:9000},{at:arrival+2400,wind:10,gust:12,visibility:9000}];
+    const arrival=s.terminalOptions(v).find(o=>o.id==='navarra').arrival;
+    const storm=[{at:arrival-30,wind:20.5,gust:26,visibility:9000},{at:arrival+2400,wind:10,gust:12,visibility:9000}];
     if(announce)s.apply('forecast',storm);
     else s.script=[[storm[0].at+1,'weather',storm[0]]];
     const options=s.terminalOptions(v);
-    return {central:options.find(o=>o.id==='central'),best:options.filter(o=>!o.reason).sort((a,b)=>a.cost-b.cost)[0]};
+    return {navarra:options.find(o=>o.id==='navarra'),best:options.filter(o=>!o.reason).sort((a,b)=>a.cost-b.cost)[0]};
   };
   const blind=decide(false),told=decide(true);
-  assert.equal(blind.best.id,'central');
-  assert.notEqual(told.best.id,'central');
-  assert(told.central.waiting>=2400);
+  assert.equal(blind.best.id,'navarra');
+  assert.equal(told.best.id,'central');
+  assert(told.navarra.waiting>=2400);
 });
 
 test('fixed replay policies use the same arrivals and hard resource limits',()=>{
@@ -96,14 +97,15 @@ test('fixed replay policies use the same arrivals and hard resource limits',()=>
     s.step(7200);
     const summary=s.summary();
     assert.equal(summary.released,111);
-    assert(summary.done>45&&summary.done<111);
+    assert(summary.done>35&&summary.done<111);
     assert(summary.maxQueue>0);
     assert(summary.km>400);
     if(mode==='joint'){
-      // Guard against regression to the pre-T-0014 shift (53 completions, 81 changes).
+      // T-0025 agri-food mix: FIFO completes 42 by 10:00 with 39.95 min mean wait; coordination 44, 27 changes, 603 km, €7,937.
+      // Guard against regressions of the T-0014/T-0015 dispatch fixes (churn, distance, waiting).
       const report=s.report();
-      assert(report.done>=53&&report.redirects<40&&report.km<700&&report.cost<7500);
-      assert(report.wait<34.24*60);
+      assert(report.done>=44&&report.redirects<40&&report.km<700&&report.cost<8100);
+      assert(report.wait<39.95*60);
       assert(report.items.find(v=>v.kind==='urgent').late<1962);
     }
     assert(s.events.some(e=>e.type==='road'));
@@ -155,7 +157,7 @@ test('messages with the same due time apply in submission order',()=>{
 });
 
 test('recorded cutoffs replay operator orders separately from shared external incidents',()=>{
-  const scenario={quantity:12,seconds:900,script:[],priorities:{standard:47}};
+  const scenario={quantity:12,seconds:900,script:[],priorities:{[require('./docs/sim-engine.js').MIX[0]]:47}};
   const s=new Shift(map,{scenario});
   assert.equal(s.vehicles[0].priority,47);
   s.step(81);s.external('wind',24);s.external('arrival',{kind:'standard',terminal:'central',origin:0,deadline:500});
@@ -175,7 +177,7 @@ test('a standard truck raised to priority 95 counts as a late priority vehicle',
   const v=s.vehicles[0];
   v.priority=95;v.due=10;
   s.step(30);
-  assert.equal(v.kind,'standard');
+  assert.notEqual(v.kind,'urgent');
   assert.equal(s.summary().lateUrgent,1);
   assert.equal(s.report().priorityLate,1);
   v.priority=40;
@@ -300,7 +302,7 @@ test('coordination counts other inbound trucks once and respects a prior assignm
   const calls=[];
   s.terminalOptions=(v,loads)=>{
     calls.push([v.id,loads.get('central')]);
-    return [{id:'central',reason:'closed'},{id:'west',finish:300,cost:10}];
+    return [{id:'central',reason:'closed'},{id:'navarra',finish:300,cost:10}];
   };
   s.rebalance();
   assert.deepEqual(calls,[[a.id,b.spec.seconds]]);
@@ -352,4 +354,43 @@ test('pre-arrival accreditation keeps default gate times and shortens gate waits
   assert(none.access.none>15&&all.access.pre===all.released);
   assert(all.gateMean<none.gateMean&&all.gateP95<=none.gateP95);
   assert.throws(()=>new Shift(map,{scenario:{accreditation:{pre:1.5}}}),RangeError);
+});
+
+test('every cargo class has a body, a service time and only compatible terminals',()=>{
+  const {vehicles,MIX}=require('./docs/sim-engine.js');
+  const ids=map.terminals.map(t=>t[0]);
+  for(const [kind,spec] of Object.entries(vehicles)){
+    assert(spec.body&&spec.seconds>0&&spec.terminals.length>0,kind);
+    assert(spec.terminals.every(t=>ids.includes(t)),kind);
+  }
+  assert(MIX.every(k=>k in vehicles));
+  assert.deepEqual(vehicles.oil.terminals,['central']);assert.deepEqual(vehicles.inspection.terminals,['west']);
+});
+
+test('oil never goes to Navarra or the inspection post, by default, redirect, rebalance or scenario event',()=>{
+  const s=new Shift(map,{mode:'joint',scenario:{quantity:80,script:[[600,'crane',true]]}});
+  s.step(4000);
+  const oils=s.vehicles.filter(v=>v.kind==='oil');
+  assert(oils.length>=8);
+  for(const v of oils)assert.equal(v.terminal,'central',v.id);
+  assert(s.decisions.every(d=>s.fleet.get(d.vehicle).spec.terminals.includes(d.to)));
+  const v=s.vehicles.find(x=>x.kind==='oil'&&!['done','cancelled'].includes(x.phase));
+  if(v)assert.equal(s.send(v.id,{action:'redirect',terminal:'navarra'}),null);
+  assert.throws(()=>s.external('arrival',{kind:'oil',terminal:'west',origin:0,deadline:600}),RangeError);
+  assert.doesNotThrow(()=>s.external('arrival',{kind:'oil',terminal:'central',origin:0,deadline:600}));
+});
+
+test('occasional drivers pass the accreditation centre D, pre-accredited drivers do not',()=>{
+  assert(map.accred!=null);
+  const run=pre=>{
+    const s=new Shift(map,{mode:'baseline',scenario:{quantity:24,script:[],accreditation:{occasional:1,pre}}});
+    const seen=new Set();
+    for(let i=0;i<5400;i++){s.step(1);for(const v of s.vehicles)if(v.stage==='accred')seen.add(v.id);}
+    return {s,seen};
+  };
+  const none=run(0),pre=run(1);
+  const centre=none.s.byResource.get('accred');
+  assert(none.seen.size>0&&centre.history.length>0);
+  assert(none.s.vehicles.filter(v=>v.phase==='done').every(v=>none.seen.has(v.id)));
+  assert.equal(pre.seen.size,0);assert.equal(pre.s.byResource.get('accred').history.length,0);
 });

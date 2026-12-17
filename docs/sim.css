@@ -36,3 +36,4 @@ footer{padding:10px clamp(14px,2.5vw,36px) 24px;color:var(--muted);display:flex;
 .option-risk{font-size:.74rem;color:var(--muted);margin-top:2px}.vehicle-options label{margin:6px 0}
 .gesture-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#0b1524e6;border:1px solid #8babcb;color:#fff;padding:9px 13px;border-radius:5px;font-size:.84rem;pointer-events:none;max-width:80%;text-align:center}
 .access-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:8px 0}.access-controls label{display:grid;gap:4px}.access-controls input[type=range]{width:100%}.access-controls output{color:var(--orange);font-weight:700}
+.cargo-legend{display:flex;flex-wrap:wrap;gap:3px 10px}.swatch.orange-ring{background:transparent;border:2px solid var(--orange);box-sizing:border-box}

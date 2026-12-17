@@ -13,6 +13,7 @@ DATA = ROOT/'data'/'simulator'
 BBOX = (347900,4548530,353850,4554750)
 X0,Y0,X1,Y1 = BBOX
 TRANSFORM = Transformer.from_crs(4326,25831,always_xy=True)
+ACCREDITATION = (1.2334,41.1064)
 TYPES = dict(motorway=80,trunk=65,primary=50,secondary=45,tertiary=40,
              unclassified=35,residential=25,service=20,living_street=10)
 
@@ -127,10 +128,12 @@ def build():
         ('A-27 north',closest(1.2274,41.1185,exterior)),
         ('Francolí east',closest(1.2325,41.1138,exterior))
     ]
+    accred=closest(*ACCREDITATION,interior)
+    # Labels per the official plan of concessions (Port Tarragona, May 2025); ids stay stable.
     terminals=[
-        ('west','PIF inspection area',closest(1.21059,41.10122,interior),24,2),
-        ('central','Central quay yard',closest(1.2354,41.1020,interior),21,2),
-        ('navarra','Navarra quay yard',closest(1.2305,41.0965,interior),20,1)
+        ('west','Punt d’inspecció fronterera (PIF)',closest(1.21059,41.10122,interior),24,2),
+        ('central','Moll de Castella · agroalimentari',closest(1.2354,41.1020,interior),21,2),
+        ('navarra','Moll d’Aragó i Navarra · agroalimentari i granel',closest(1.2305,41.0965,interior),20,2)
     ]
     restrictions=[]
     for rel in relations.values():
@@ -149,12 +152,15 @@ def build():
     pins=[
         ('Eix Transversal',(1.2242583,41.1138183)),
         ('Moll de Reus',(1.2315509,41.119056)),
-        ('Moll de Llevant',(1.2475664,41.1053842))
+        ('Moll de Llevant',(1.2475664,41.1053842)),
+        # Accreditation centre D: approximate, per the official plan of concessions (Port Tarragona, May 2025),
+        # anchored on the neighbouring fuel station K (OSM node 839469124); about ±150 m.
+        ('Centre d’acreditació (D)',ACCREDITATION)
     ]
     result=dict(bbox=BBOX,nodes=nodes,edges=edges,ways=[[w,accepted_ways[w]] for w in way_ids],
                 gates=dict(entry=gate_in,exit=gate_out),pins=[(name,point(*coord)) for name,coord in pins],
                 origins=origins,terminals=terminals,restrictions=restrictions,
-                incidentWay=way_index['773615967'])
+                incidentWay=way_index['773615967'],accred=accred)
     (ROOT/('demo' if (ROOT/'demo').exists() else 'docs')/'sim-map.js').write_text('const portMap='+json.dumps(result,separators=(',',':'))+';\n')
     print(len(nodes),len(edges),len(restrictions))
     for label,i in origins:
