@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101720">
+<title>Tarragona Port Lab | Gate</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="sim.css?v=t18">
+<link rel="stylesheet" href="cabinet.css?v=t26">
+<style>
+.gate{max-width:760px;margin:0 auto;padding:10px 12px 90px}
+.gate h1{font-size:1.5rem;margin:4px 0 10px}
+.gate .panel{padding:12px;margin:0 0 12px}
+.gate label{display:grid;gap:4px;margin:8px 0;font-weight:700}
+.gate input,.gate select{font-size:1.15rem;min-height:48px;padding:8px 10px;box-sizing:border-box;width:100%}
+.gate textarea{font:inherit;font-size:.95rem;min-height:70px;width:100%;box-sizing:border-box;padding:8px}
+.gate button{min-height:48px;font-size:1rem}
+.mode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.mode button{font-size:1.15rem;font-weight:800}
+.mode button[aria-pressed=true]{background:var(--orange);color:#101720;border-color:var(--orange)}
+.plate-input{text-transform:uppercase;letter-spacing:.12em;font:800 1.6rem ui-monospace,monospace!important;text-align:center}
+.wide{width:100%}
+.verdict{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;overflow:auto;padding:18px 16px 24px;color:#fff}
+.verdict[hidden]{display:none}
+.verdict.ok{background:#14532d}.verdict.warn{background:#7c4a03}.verdict.no{background:#7f1d1d}.verdict.info{background:#1e3a5f}
+.verdict .big{font:900 clamp(2rem,9vw,3.4rem)/1.05 system-ui,sans-serif;margin:6px 0}
+.verdict .plate{font:800 2rem ui-monospace,monospace;letter-spacing:.1em;background:#fff;color:#111;border-radius:6px;padding:4px 12px;display:inline-block;margin:8px 0}
+.verdict dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:10px 0;font-size:1rem}
+.verdict dt{opacity:.8}.verdict dd{margin:0;font-weight:700}
+.verdict .card{background:#0006;border-radius:8px;padding:10px 12px;margin:10px 0}
+.verdict .actions{display:grid;gap:8px;margin-top:auto;padding-top:12px}
+.verdict .actions button{min-height:56px;font-size:1.1rem;font-weight:800;border-radius:8px}
+.verdict .actions .yes{background:#fff;color:#111}
+.verdict .fine{color:#fffd}
+.list{list-style:none;margin:0;padding:0}.list li{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:.92rem}
+.list .pl{font:700 1rem ui-monospace,monospace}
+.tag{font-size:.75rem;padding:2px 7px;border-radius:9px;background:var(--line)}.tag.ok{background:#14532d}.tag.no{background:#7f1d1d}.tag.warn{background:#7c4a03}
+.net{font-size:.8rem;color:var(--muted)}
+</style>
+<script defer src="cabinet.js?v=t26"></script>
+<script defer src="pass.js"></script>
+<script defer src="gate.js?v=t26d"></script>
+<script defer src="comments.js?v=t21"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="challenges.html"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Port Lab</b></span></a>
+  <nav aria-label="Navigation"><a href="challenges.html" data-l="tracks">Challenges</a><button id="signout" type="button" hidden data-l="signOut">Sign out</button>
+  <select id="lang" aria-label="Language"><option value="en">EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav>
+</header>
+<main class="gate">
+  <p class="kicker" data-l="kicker">Challenge 2 · Gate staff</p>
+  <h1 data-l="title">Eix Transversal gate</h1>
+
+  <section class="panel" id="login">
+    <p data-l="loginIntro">Sign in with the gate staff code.</p>
+    <form id="login-form"><label><span data-l="code">Access code</span><input id="code" type="password" autocomplete="off" required></label>
+      <button class="primary wide" type="submit" data-l="signIn">Sign in</button></form>
+    <output id="login-state" class="fine"></output>
+    <p class="fine" data-l="demoNote">Synthetic demo data.</p>
+  </section>
+
+  <div id="desk" hidden>
+    <section class="panel">
+      <div class="mode" role="group"><button id="mode-in" type="button" aria-pressed="true" data-l="entry">Entry</button><button id="mode-out" type="button" aria-pressed="false" data-l="exit">Exit</button></div>
+      <form id="check-form">
+        <label><span data-l="plate">Plate (camera reading)</span><input id="plate" class="plate-input" autocomplete="off" autocapitalize="characters" maxlength="12"></label>
+        <details><summary data-l="orToken">Or paste the pass code</summary><textarea id="token" spellcheck="false"></textarea></details>
+        <button class="primary wide" type="submit" id="check" data-l="check">Check</button>
+      </form>
+      <output id="check-state" class="fine"></output>
+      <p class="net" id="net"></p>
+    </section>
+    <section class="panel"><h2 data-l="expected">Expected in the next 2 hours</h2><ul class="list" id="expected"></ul></section>
+    <section class="panel"><h2 data-l="log">Shift log</h2><ul class="list" id="log"></ul></section>
+    <section class="panel"><p class="fine" data-l="gdpr">Identity check: the officer compares the driver card with the document. Some Chinese ports use face recognition at the gate; in the EU biometrics are a special category of personal data under the GDPR, so this prototype uses the signed pass plus a visual document check instead.</p></section>
+  </div>
+</main>
+
+<section class="verdict" id="verdict" hidden role="dialog" aria-modal="true" aria-labelledby="v-title">
+  <div class="big" id="v-title"></div>
+  <div id="v-body"></div>
+  <div class="actions" id="v-actions"></div>
+</section>
+</body>
+</html>
