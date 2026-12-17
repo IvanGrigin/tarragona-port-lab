@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarragona Port Lab | Arrival from 20 km</title>
+<link rel="stylesheet" href="sim.css?v=t17">
+<link rel="stylesheet" href="coal.css">
+<style>
+.ap{max-width:1180px}.ap-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(280px,.75fr);gap:12px;margin:14px 0}
+.ap svg{width:100%;height:auto;display:block;background:#0b1118;border-radius:5px}
+.ap svg polyline{fill:none;stroke:#52677e;stroke-width:2.5;stroke-linejoin:round;cursor:pointer}
+.ap svg polyline.on{stroke:#ffab65;stroke-width:4}.ap svg text{fill:#a9b8cb;font:600 12px sans-serif}
+.ap form{display:grid;gap:9px}.ap label{display:grid;gap:4px}
+.ap .verdict{margin-top:12px;padding:12px;border-radius:6px;border:1px solid var(--line);background:var(--deep)}
+.ap .verdict strong{font-size:1.15rem;display:block;margin-bottom:4px}
+.ap .verdict[data-s=on_time] strong{color:#7fd88f}.ap .verdict[data-s=early] strong{color:#f3d36b}.ap .verdict[data-s=late] strong{color:var(--red)}
+.ap .gm{font:400 12px Roboto,sans-serif;color:#fff}
+@media(max-width:780px){.ap-grid{grid-template-columns:1fr}}
+</style>
+<script defer src="comments.js?v=t21"></script>
+<script defer src="approach-data.js"></script>
+<script defer src="approach.js"></script>
+<script defer src="approach-ui.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Port Lab</b></span></a>
+  <nav aria-label="Navigation"><a href="challenges.html" data-l="back"></a><a href="forecast.html" data-l="forecast"></a>
+  <select id="lang" aria-label="Language"><option value="en">EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav>
+</header>
+<main class="ap">
+  <p class="kicker" data-l="kicker"></p>
+  <h1 data-l="title"></h1>
+  <p class="lead" data-l="lead"></p>
+  <div class="ap-grid">
+    <section class="panel"><div id="map"></div><p class="fine" data-l="mapnote"></p></section>
+    <section class="panel">
+      <form id="form">
+        <label><span data-l="from"></span><select id="from"></select></label>
+        <label><span data-l="slot"></span><input id="slot" type="time" required></label>
+        <label><span data-l="queue"></span><input id="queue" type="number" min="0" max="240" value="12" required></label>
+        <label><span data-l="inside"></span><input id="inside" type="number" min="0" max="120" value="10" required></label>
+        <label id="factor-wrap"><span><span data-l="traffic"></span> <b id="factor-out"></b></span><input id="factor" type="range" min="1" max="2.5" step="0.05" value="1.25"></label>
+        <p class="fine" id="source" aria-live="polite"></p>
+        <button class="primary" type="button" id="live" data-l="refresh"></button>
+        <a id="gmaps" target="_blank" rel="noopener" data-l="open"></a>
+      </form>
+      <div class="verdict" id="verdict" aria-live="polite"></div>
+    </section>
+  </div>
+  <details class="panel" open><summary data-l="shipsTitle"></summary>
+    <p data-l="ships1"></p><p data-l="ships2"></p>
+    <p><a href="https://www.porttarragona.cat/ca/serveis-negoci/serveis/operacions-portuaries/situacio-vaixells" data-l="shipsLink"></a></p>
+  </details>
+</main>
+</body>
+</html>
