@@ -53,19 +53,34 @@ function sizeMap(){
   dpr=Math.min(2,window.devicePixelRatio||1);
   canvas.width=layer.width=Math.round(width*dpr);
   canvas.height=layer.height=Math.round(height*dpr);
-  if(!view.z) view.z=width/3950;
-  baseDirty=true;scheduleTile();
+  if(!view.z) view.z=minZoom();
+  clampView();scheduleTile();
 }
+// The map always covers the canvas: no zooming out past the port, no dragging into empty space,
+// and no zooming in beyond the street-detail scale (about 24 m across the shorter side).
+function minZoom(){return Math.max(width/mapW,height/mapH);}
+function maxZoom(){return Math.max(minZoom(),Math.min(width,height)/24);}
+function clampView(){
+  if(!width||!height)return;
+  view.z=Math.min(maxZoom(),Math.max(minZoom(),view.z||minZoom()));
+  const hw=width/2/view.z,hh=height/2/view.z;
+  view.x=Math.min(mapW-hw,Math.max(hw,view.x));
+  view.y=Math.min(mapH-hh,Math.max(hh,view.y));
+  baseDirty=true;
+}
+// Back to the overview scale; a selected truck on the road stays in view.
 function resetCamera(){
-  view={x:mapW/2,y:mapH/2,z:Math.min(width/mapW,height/mapH)*.96};
-  baseDirty=true;scheduleTile();
+  const v=sim?.fleet.get(selected);
+  const [x,y]=v&&shown(v)?sim.position(v):[mapW/2,mapH/2];
+  view={x,y,z:minZoom()};
+  clampView();scheduleTile();
 }
 function zoom(factor,x=width/2,y=height/2){
   const before=world(x,y);
-  view.z=Math.max(Math.min(width/mapW,height/mapH)*.68,Math.min(width/7,view.z*factor));
+  view.z=Math.max(minZoom(),Math.min(maxZoom(),view.z*factor));
   const after=world(x,y);
   view.x+=before[0]-after[0];view.y+=before[1]-after[1];
-  baseDirty=true;scheduleTile();
+  clampView();scheduleTile();
 }
 function scheduleTile(){
   clearTimeout(detailTimer);
@@ -298,7 +313,7 @@ canvas.addEventListener('pointermove',e=>{
   if(pinch&&touches.size===2){
     const [a,b]=[...touches.values()];
     const span=Math.hypot(a[0]-b[0],a[1]-b[1]),mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
-    view.x-=(mid[0]-pinch.mid[0])/view.z;view.y+=(mid[1]-pinch.mid[1])/view.z;
+    view.x-=(mid[0]-pinch.mid[0])/view.z;view.y+=(mid[1]-pinch.mid[1])/view.z;clampView();
     if(pinch.span>0&&span>0)zoom(span/pinch.span,...mid);
     pinch={span,mid};return;
   }
@@ -307,7 +322,7 @@ canvas.addEventListener('pointermove',e=>{
     if(pointer.touch){
       if(pointer.moved&&!pointer.hinted){pointer.hinted=true;gestureHint('Fes servir dos dits per moure el mapa.');}
     }else if(pointer.moved){
-      view.x-=(x-pointer.p[0])/view.z;view.y+=(y-pointer.p[1])/view.z;baseDirty=true;scheduleTile();
+      view.x-=(x-pointer.p[0])/view.z;view.y+=(y-pointer.p[1])/view.z;clampView();scheduleTile();
     }
     pointer.p=[x,y];
     $('tooltip').hidden=true;
@@ -353,8 +368,8 @@ $('fit').onclick=resetCamera;
 function focusVehicle(detail){
   const v=sim.fleet.get(selected);
   const [x,y]=v?sim.position(v):portMap.nodes[portMap.gates.entry];
-  view={x,y,z:detail?Math.min(width/24,height/24):Math.min(5,Math.max(view.z,width/850))};
-  baseDirty=true;scheduleTile();
+  view={x,y,z:detail?maxZoom():Math.min(maxZoom(),Math.max(view.z,width/850))};
+  clampView();scheduleTile();
 }
 $('detail').onclick=()=>focusVehicle(true);
 $('focus-vehicle').onclick=()=>focusVehicle(false);
