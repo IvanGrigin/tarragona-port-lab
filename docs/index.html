@@ -6,10 +6,10 @@
 <title>Tarragona Port Lab | Centre de control</title>
 <meta name="description" content="Simulador de trànsit i operacions del Port de Tarragona.">
 <link rel="stylesheet" href="sim.css?v=20261217-2">
-<script defer src="sim-i18n.js?v=20261217-2"></script>
+<script defer src="sim-i18n.js?v=20261217-alerts"></script>
 <script defer src="sim-map.js"></script>
 <script defer src="sim-engine.js?v=20261217-2"></script>
-<script defer src="sim-ui.js?v=20261217-2"></script>
+<script defer src="sim-ui.js?v=20261217-alerts"></script>
 </head>
 <body>
 <header class="top">
@@ -85,7 +85,7 @@
     <p><a class="math-link" href="models.html">Models de validació</a> · <a href="https://www.porttarragona.cat/ca/port/situacio-accessos">Accessos oficials del port ↗</a></p>
   </details>
   <details class="panel bridge" id="telegram"><summary>Alertes de Telegram</summary>
-    <p>Telegram està desactivat. La integració és només per enviar alertes.</p>
+    <p id="telegram-info">Connecta aquest torn al servidor Go per enviar alertes de Telegram.</p>
     <form id="bridge-form" hidden><label for="bridge-key">Clau del despatx (sessió)<input id="bridge-key" type="password" autocomplete="off"></label><button type="submit">Connecta el despatx</button></form>
     <output id="bridge-state" class="fine" aria-live="polite"></output>
   </details>

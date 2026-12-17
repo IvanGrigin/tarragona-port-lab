@@ -96,6 +96,8 @@ El detall vial vectorial conserva la nitidesa. Les amplades de carril sense mesu
 Models de validació~Modelos de validación~Validation models~Проверка моделей
 Accessos oficials del port ↗~Accesos oficiales del puerto ↗~Official port access points ↗~Официальные въезды в порт ↗
 Alertes de Telegram~Alertas de Telegram~Telegram alerts~Алерты Telegram
+Connecta aquest torn al servidor Go per enviar alertes de Telegram.~Conecta este turno al servidor Go para enviar alertas de Telegram.~Link this shift on the Go server to send Telegram alerts.~Подключите эту смену на сервере Go для отправки алертов в Telegram.
+Sessió connectada. Les incidències s’envien a Telegram.~Sesión conectada. Las incidencias se envían a Telegram.~Shift linked. Incident alerts are sent to Telegram.~Смена подключена. Алерты об инцидентах отправляются в Telegram.
 Telegram està desactivat. La integració és només per enviar alertes.~Telegram está desactivado. La integración solo envía alertas.~Telegram is disabled. The integration only sends alerts.~Telegram выключен. Интеграция предназначена для отправки алертов.
 Clau del despatx (sessió)~Clave de despacho (sesión)~Dispatch key (session)~Ключ диспетчерской (сессия)
 Connecta el despatx~Conectar despacho~Connect dispatch~Подключить диспетчерскую

@@ -226,8 +226,13 @@ func (bot Bot) sendAlerts(ctx context.Context, events <-chan Event) {
 		case event := <-events:
 			msg := fmt.Sprintf("Tarragona Port Lab · SIMULATION\n%02d:%02d · %s\n%s",
 				8+int(event.T)/3600, int(event.T)/60%60, event.Title, event.Detail)
-			if err := bot.call(ctx, "sendMessage", map[string]string{"chat_id": bot.chat, "text": msg}, nil); err != nil {
-				log.Print("Telegram alert failed")
+			var receipt struct {
+				MessageID int64 `json:"message_id"`
+			}
+			if err := bot.call(ctx, "sendMessage", map[string]string{"chat_id": bot.chat, "text": msg}, &receipt); err != nil || receipt.MessageID <= 0 {
+				log.Printf("Telegram alert failed: event=%d", event.ID)
+			} else {
+				log.Printf("Telegram accepted alert: event=%d message=%d", event.ID, receipt.MessageID)
 			}
 			select {
 			case <-ctx.Done():

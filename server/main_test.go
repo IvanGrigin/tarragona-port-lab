@@ -56,7 +56,7 @@ func TestBotOnlySendsAlerts(t *testing.T) {
 			t.Error("wrong destination")
 		}
 		replies <- request["text"]
-		_, _ = w.Write([]byte(`{"ok":true,"result":{}}`))
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":123}}`))
 		cancel()
 	}))
 	defer rpc.Close()

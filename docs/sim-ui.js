@@ -597,7 +597,7 @@ async function bridge(){
       if(events.length)syncedId=events.at(-1).id;
 
     }
-    $('bridge-state').textContent=data.telegram?L('Alertes de Telegram'):L('Telegram està desactivat. La integració és només per enviar alertes.');
+    $('bridge-state').textContent=data.telegram?L('Sessió connectada. Les incidències s’envien a Telegram.'):L('Telegram està desactivat. La integració és només per enviar alertes.');
   }catch(err){
     $('bridge-state').textContent=`Connexió no disponible (${err.message}).`;
     bridgeKey='';
