@@ -340,3 +340,16 @@ test('a priority truck is estimated ahead of ordinary queued work',()=>{
   assert(s.priorityWork(r,urgent)<s.load(r));
   assert.equal(s.priorityWork(r,urgent),0);
 });
+
+test('pre-arrival accreditation keeps default gate times and shortens gate waits',()=>{
+  const {ACCESS}=require('./docs/sim-engine.js');
+  const plain=new Shift(map,{quantity:5,script:false});
+  assert(plain.vehicles.every(v=>v.access==='card'));
+  assert.equal(plain.duration(plain.vehicles[0],plain.byResource.get('gate')),ACCESS.card);
+  const run=pre=>{const s=new Shift(map,{mode:'baseline',scenario:{quantity:100,accreditation:{occasional:.3,pre}}});s.step(5400);return s.report();};
+  const none=run(0),all=run(1),again=run(0);
+  assert.equal(none.gateMean,again.gateMean);
+  assert(none.access.none>15&&all.access.pre===all.released);
+  assert(all.gateMean<none.gateMean&&all.gateP95<=none.gateP95);
+  assert.throws(()=>new Shift(map,{scenario:{accreditation:{pre:1.5}}}),RangeError);
+});

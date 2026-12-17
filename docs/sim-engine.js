@@ -111,6 +111,9 @@
       !script.every(r=>Array.isArray(r)&&r.length===3&&Number.isInteger(r[0])&&r[0]>=1&&r[0]<=seconds&&validEvent(r[1],r[2],map))){
       throw new RangeError('Invalid scenario settings or event');
     }
+    const accreditation={occasional:0,pre:0,...input.accreditation};
+    if(!['occasional','pre'].every(k=>Number.isFinite(accreditation[k])&&accreditation[k]>=0&&accreditation[k]<=1)||
+      Object.keys(accreditation).some(k=>!['occasional','pre'].includes(k)))throw new RangeError('Invalid accreditation shares');
     const priorities={...defaultPriorities,...input.priorities};
     const costs={...defaultCosts,...input.costs};
     for(const [k,v] of Object.entries(priorities)){
@@ -119,9 +122,17 @@
     for(const [k,v] of Object.entries(costs)){
       if(!Object.hasOwn(defaultCosts,k)||!Number.isFinite(v)||v<0||v>10000)throw new RangeError('Invalid cost');
     }
-    return {seed,quantity,seconds,stress,priorities,costs,script:structuredClone(script).sort((a,b)=>a[0]-b[0])};
+    return {seed,quantity,seconds,stress,priorities,costs,accreditation,script:structuredClone(script).sort((a,b)=>a[0]-b[0])};
   }
 
+  // Access classes at the entry lane (assumed times, no measured gate data):
+  // card holder 47 s, occasional driver without pre-accreditation 47 + 480 s, pre-accredited digital pass with plate recognition 20 s.
+  const ACCESS={card:47,none:47+480,pre:20};
+  function unit(seed,seq,salt){
+    let h=(Math.imul(seed^0x9e3779b9,2654435761)+Math.imul(seq+1,40503)+salt*97)>>>0;
+    h=Math.imul(h^(h>>>16),2246822507)>>>0;h=Math.imul(h^(h>>>13),3266489909)>>>0;
+    return ((h^(h>>>16))>>>0)/4294967296;
+  }
   const stages = {gate:'Control d’entrada',weigh:'Bàscula',yard:'Operació al moll',out:'Control de sortida'};
 
   class Shift {
@@ -250,7 +261,9 @@
       const spec=vehicles[type];
       const start=this.map.origins[origin??seq%this.map.origins.length][1];
       const target=terminal||(type==='inspection'?'west':this.map.terminals[seq%this.map.terminals.length][0]);
-      const v={id:`TG-${String(seq+1).padStart(3,'0')}`,kind:type,spec,priority:this.scenario.priorities[type],terminal:target,redirects:0,
+      const share=this.scenario.accreditation,pre=unit(this.scenario.seed,seq,1)<share.pre;
+      const access=pre?'pre':unit(this.scenario.seed,seq,2)<share.occasional?'none':'card';
+      const v={id:`TG-${String(seq+1).padStart(3,'0')}`,kind:type,spec,priority:this.scenario.priorities[type],terminal:target,redirects:0,access,gateWait:null,
         start,node:start,at,due:due??at+(type==='urgent'?1150:1800+seq%5*60),phase:'scheduled',stage:'gate',
         goal:this.map.gates.entry,route:[],edge:null,entryWay:null,previousNode:null,
         progress:0,dist:0,wait:0,drive:0,service:0,planned:null,note:'',manualHold:false,
@@ -578,7 +591,7 @@
       return r.alert==='orange'?Math.ceil(cap/2):cap;
     }
     duration(v,r){
-      if(r.id==='gate') return v.kind==='inspection'?95:47;
+      if(r.id==='gate') return ACCESS[v.access||'card']+(v.kind==='inspection'?48:0);
       if(r.id==='weigh') return v.kind==='inspection'?180:63;
       if(r.id==='out') return 42;
       return v.spec.seconds;
@@ -625,6 +638,7 @@
         const v=r.queue.order(this.t,(a,b)=>this.queueOrder(a,b))[0];
         if(!v) break;
         r.queue.remove(v);
+        if(r.id==='gate'&&v.gateWait===null)v.gateWait=this.t-v.queuedAt;
         v.phase='servicing';
         const duration=this.duration(v,r);
         const record={v:v.id,from:this.t,estimate:this.t+duration,end:null};
@@ -709,6 +723,7 @@
           this.urgentDispatch=false;
         }
         this.maxQueue=Math.max(this.maxQueue,this.resources.reduce((n,r)=>n+r.queue.length,0));
+        this.gatePeak=Math.max(this.gatePeak||0,this.byResource.get('gate').queue.length);
         this.replayTick();
       }
     }
@@ -930,7 +945,11 @@
         cost+=this.scenario.costs.distance*v.metres/1000+this.scenario.costs.waiting*v.wait/3600+
           this.scenario.costs.delay*(1+v.priority/100)*(v.late??0)/3600+this.scenario.costs.change*v.redirects;
       }
-      return {...this.summary(),items,byKind,median:percentile(.5),p95:percentile(.95),maxWait:percentile(1),
+      // Gate waits of trucks that reached the lane, plus open waits of trucks still queued at it.
+      const gate=this.vehicles.filter(v=>v.at<=this.t).map(v=>v.gateWait??(v.stage==='gate'&&v.phase==='queued'?this.t-v.queuedAt:null)).filter(x=>x!==null).sort((a,b)=>a-b);
+      const gateStats={gateMean:gate.length?gate.reduce((a,b)=>a+b,0)/gate.length:0,gateP95:gate[Math.max(0,Math.ceil(.95*gate.length)-1)]??0,
+        gateMax:gate.at(-1)??0,gatePeak:this.gatePeak||0,access:Object.fromEntries(['card','none','pre'].map(k=>[k,this.vehicles.filter(v=>v.at<=this.t&&v.access===k).length]))};
+      return {...this.summary(),...gateStats,items,byKind,median:percentile(.5),p95:percentile(.95),maxWait:percentile(1),
         late,lateSeconds,onTime,cancelled,redirects,priorityLate:priorityLateCount,cost,fuel,co2:fuel*FUEL.co2PerLitre,idleHours:items.reduce((a,v)=>a+v.wait,0)/3600,decisions:structuredClone(this.decisions)};
     }
     position(v){
@@ -987,7 +1006,7 @@
     const full=run(recording);
     return incidentList(recording).map(item=>({...item,delta:impactRow(full,run(withoutIncident(recording,item)))}));
   }
-  const api={Shift,FUEL,RISK,fuelLitres,incidentList,withoutIncident,impactRow,incidentImpact,clock,vehicles,stages,validateScenario,defaultCosts,defaultPriorities,LEVELS,LEVEL_NAMES,RESTART};
+  const api={ACCESS,Shift,FUEL,RISK,fuelLitres,incidentList,withoutIncident,impactRow,incidentImpact,clock,vehicles,stages,validateScenario,defaultCosts,defaultPriorities,LEVELS,LEVEL_NAMES,RESTART};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   else root.PortSim=api;
 })(globalThis);

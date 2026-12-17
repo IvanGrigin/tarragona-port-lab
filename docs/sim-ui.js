@@ -385,6 +385,7 @@ new ResizeObserver(sizeMap).observe(canvas);
 let customScenario=null,runId=0;
 function restart(){
   runId++;benchmarkRuns=null;$('comparison').hidden=true;$('distance-detail').hidden=true;$('category-detail').hidden=true;
+  accessRun++;$('access-table').hidden=true;$('access-state').textContent='';$('access-compare').disabled=false;
   impactRun++;$('impact-table').hidden=true;$('impact-table').replaceChildren();$('impact-state').textContent='';$('impact').disabled=false;
   $('bench-state').textContent='';forecastStamp='';alternativesStamp='';
   const quantity=Number($('workload').value);
@@ -764,6 +765,40 @@ $('impact').onclick=async()=>{
   }catch(err){if(err.message!=='superseded')$('impact-state').textContent=err.message;}
   finally{if(id===impactRun)$('impact').disabled=false;}
 };
+const share=()=>({occasional:Number($('occasional').value)/100,pre:Number($('pre-share').value)/100});
+for(const [input,out] of [['occasional','occasional-out'],['pre-share','pre-out']])$(input).oninput=()=>{$(out).textContent=`${$(input).value} %`;};
+let accessRun=0;
+$('access-compare').onclick=async()=>{
+  const id=++accessRun,mode=sim.mode,horizon=Math.min(sim.scenario.seconds,7200),chosen=share();
+  running=false;$('play').textContent=L('Continua');$('access-compare').disabled=true;
+  const run=async accreditation=>{
+    const trial=new Shift(portMap,{mode,scenario:{...sim.scenario,accreditation}});
+    while(trial.t<horizon){
+      if(id!==accessRun)throw new Error('superseded');
+      trial.step(Math.min(trial.stress?40:300,horizon-trial.t));
+      $('access-state').textContent=`${Math.round(trial.t/horizon*100)} %`;
+      await new Promise(r=>setTimeout(r,0));
+    }
+    return trial.report();
+  };
+  try{
+    const before=await run({occasional:chosen.occasional,pre:0}),after=await run(chosen);
+    if(id!==accessRun)return;
+    const m=x=>(x/60).toFixed(1);
+    tableRows($('access-table'),['Mètrica','Sense acreditació prèvia',`${L('Acreditats abans d’arribar')} ${Math.round(chosen.pre*100)} %`],[
+      [L('Espera al control d’entrada, mitjana (min)'),m(before.gateMean),m(after.gateMean)],
+      [L('Espera al control d’entrada, P95 / màx. (min)'),`${m(before.gateP95)} / ${m(before.gateMax)}`,`${m(after.gateP95)} / ${m(after.gateMax)}`],
+      [L('Cua màxima al control d’entrada'),before.gatePeak,after.gatePeak],
+      [L('Completats'),before.done,after.done],
+      [L('Espera mitjana (min, incl. oberts)'),m(before.wait),m(after.wait)],
+      [L('Gasoil estimat (L)'),before.fuel.toFixed(0),after.fuel.toFixed(0)],
+      [L('Targeta / ocasional / digital'),`${before.access.card} / ${before.access.none} / ${before.access.pre}`,`${after.access.card} / ${after.access.none} / ${after.access.pre}`]
+    ]);
+    $('access-table').hidden=false;$('access-state').textContent=`${L('Tall de la comparació')} ${clock(horizon)}`;
+  }catch(err){if(err.message!=='superseded')$('access-state').textContent=err.message;}
+  finally{if(id===accessRun)$('access-compare').disabled=false;}
+};
+$('access-apply').onclick=()=>{customScenario={...sim.scenario,accreditation:share()};restart();};
 $('bridge-form').onsubmit=e=>{
   e.preventDefault();
   if(location.protocol==='file:'||location.hostname.endsWith('github.io')){

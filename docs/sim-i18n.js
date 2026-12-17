@@ -245,6 +245,20 @@ Anuncia previsió~Anunciar previsión~Announce forecast~Объявить про�
 Previsió per recurs~Previsión por recurso~Forecast by resource~Прогноз по ресурсам
 Recurs~Recurso~Resource~Ресурс
 Ara~Ahora~Now~Сейчас
+Prototip de passi digital~Prototipo de pase digital~Digital pass prototype~Прототип цифрового пропуска
+Repte 2 · Acreditació~Reto 2 · Acreditación~Challenge 2 · Accreditation~Задание 2 · Аккредитация
+Accés i acreditació prèvia~Acceso y acreditación previa~Access and pre-arrival accreditation~Въезд и аккредитация до приезда
+Compara la cua al control d’entrada sense acreditació prèvia i amb la proporció escollida. Mateix torn, mateixos camions i incidències.~Compara la cola del control de entrada sin acreditación previa y con la proporción elegida. Mismo turno, mismos camiones e incidencias.~Compare the entry-gate queue without pre-arrival accreditation and with the chosen share. Same shift, trucks and incidents.~Сравнение очереди на въездном КПП без аккредитации до приезда и с выбранной долей. Та же смена, те же машины и происшествия.
+Conductors ocasionals sense targeta~Conductores ocasionales sin tarjeta~Occasional drivers without a port card~Разовые водители без карты порта
+Acreditats abans d’arribar~Acreditados antes de llegar~Accredited before arrival~С допуском до приезда
+Compara l’accés~Comparar acceso~Compare access~Сравнить въезд
+Aplica al torn~Aplicar al turno~Apply to the shift~Применить к смене
+Temps de carril suposats, sense dades mesurades del port: targeta 47 s, ocasional sense acreditació 47 + 480 s, acreditació digital amb lectura de matrícula 20 s.~Tiempos de carril supuestos, sin datos medidos del puerto: tarjeta 47 s, ocasional sin acreditación 47 + 480 s, acreditación digital con lectura de matrícula 20 s.~Assumed lane times, no measured port data: card holder 47 s, occasional driver without accreditation 47 + 480 s, digital accreditation with plate recognition 20 s.~Время на полосе — допущения, замеров порта нет: с картой 47 с, разовый без аккредитации 47 + 480 с, цифровой допуск с распознаванием номера 20 с.
+Sense acreditació prèvia~Sin acreditación previa~No pre-arrival accreditation~Без аккредитации до приезда
+Espera al control d’entrada, mitjana (min)~Espera en el control de entrada, media (min)~Entry gate wait, mean (min)~Ожидание на въездном КПП, среднее (мин)
+Espera al control d’entrada, P95 / màx. (min)~Espera en el control de entrada, P95 / máx. (min)~Entry gate wait, P95 / max (min)~Ожидание на въездном КПП, P95 / макс. (мин)
+Cua màxima al control d’entrada~Cola máxima en el control de entrada~Peak entry gate queue~Пиковая очередь на въездном КПП
+Targeta / ocasional / digital~Tarjeta / ocasional / digital~Card / occasional / digital~Карта / разовые / цифровой допуск
 Control d’entrada tancat~Control de entrada cerrado~Entry gate closed~Въездной КПП закрыт
 Control de sortida tancat~Control de salida cerrado~Exit gate closed~Выездной КПП закрыт
 Risc màxim de retard~Riesgo máximo de retraso~Maximum late risk~Допустимый риск опоздания
