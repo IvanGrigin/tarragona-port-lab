@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarragona Connect | API</title>
+<link rel="stylesheet" href="sim.css?v=t17">
+<link rel="stylesheet" href="coal.css">
+<style>
+.api{max-width:1060px}.api section{margin:14px 0}.api pre{background:var(--deep);border:1px solid var(--line);border-radius:6px;padding:11px;overflow-x:auto;font:.78rem/1.45 ui-monospace,monospace}
+.api .ep{border:1px solid var(--line);border-radius:6px;margin:9px 0;background:var(--raised)}
+.api .ep summary{padding:10px 12px;cursor:pointer;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.api .ep .m{font:800 .72rem ui-monospace,monospace;color:#18202a;background:var(--orange);border-radius:4px;padding:2px 7px}
+.api .ep code{font:.84rem ui-monospace,monospace}.api .ep .who{color:var(--muted);font-size:.8rem}
+.api .ep div{padding:0 12px 10px}
+.api .states{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.api .states span{padding:6px 10px;border-radius:16px;border:1px solid var(--line);color:var(--muted);font-size:.8rem}
+.api .states span.on{background:var(--orange);border-color:var(--orange);color:#18202a;font-weight:700}
+.api #log li{margin:10px 0}.api #log{padding-left:20px}
+</style>
+<script defer src="comments.js?v=t21"></script>
+<script defer src="api-docs.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Connect</b></span></a>
+  <nav aria-label="Navigation"><a href="challenges.html" data-l="back"></a>
+  <select id="lang" aria-label="Language"><option value="en">EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav>
+</header>
+<main class="api">
+  <p class="kicker" data-l="kicker"></p>
+  <h1 data-l="title"></h1>
+  <p class="lead" data-l="lead"></p>
+  <section class="panel"><h2 data-l="tryTitle"></h2><p data-l="tryText"></p>
+    <div class="states" id="states"></div>
+    <button class="primary" type="button" id="run" data-l="run"></button>
+    <p class="fine" id="status" aria-live="polite"></p>
+    <ol id="log"></ol>
+  </section>
+  <section class="panel"><h2 data-l="archTitle"></h2>
+<pre>  driver        carrier / TMS     terminal / TOS     port police
+     │                │                 │                 │
+     └────────────────┴────────┬────────┴─────────────────┘
+                               ▼
+                      TARRAGONA CONNECT
+                    one visit · one ID · /api/v1
+                               │  adapters
+        ┌──────────┬───────────┼───────────┬──────────┐
+        ▼          ▼           ▼           ▼          ▼
+       SIT        SAP         SEA        ANPR      GISWEB
+    carriers    people       slots      cameras    vessels</pre>
+  </section>
+  <section><h2 data-l="refTitle"></h2><p class="fine"><span data-l="base"></span> <code id="base"></code></p><div id="endpoints"></div></section>
+  <section class="panel"><h2 data-l="planTitle"></h2><ol id="plan"></ol></section>
+  <section class="panel"><h2 data-l="limitsTitle"></h2><p data-l="limits"></p></section>
+</main>
+</body>
+</html>
