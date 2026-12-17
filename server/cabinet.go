@@ -153,6 +153,8 @@ type Visit struct {
 	SealHash  string    `json:"sealHash,omitempty"`
 	InAt      time.Time `json:"inAt,omitempty"`
 	StayUntil time.Time `json:"stayUntil,omitempty"`
+	LoadStart time.Time `json:"loadStart,omitempty"`
+	LoadEnd   time.Time `json:"loadEnd,omitempty"`
 	Inspect   bool      `json:"inspect,omitempty"`
 	InspectP  float64   `json:"inspectProbability,omitempty"`
 	Receipt   *Receipt  `json:"receipt,omitempty"`
@@ -211,6 +213,8 @@ type cabinet struct {
 	st     cabState
 	priv   *ecdsa.PrivateKey
 	guard  failGuard
+	// sandbox marks an open-demo sandbox (T-0046): its own data, which a demo visitor may reset.
+	sandbox bool
 }
 
 // Role codes shorter than this are ignored; production codes are generated with crypto/rand (24+ characters).
@@ -303,6 +307,7 @@ var demoRoles = map[string]role{
 	"demo-carrier":    {Kind: "carrier", Carrier: "ebre"},
 	"demo-dispatcher": {Kind: "dispatcher"},
 	"demo-gate":       {Kind: "gate"},
+	"demo-terminal":   {Kind: "terminal"},
 }
 
 func openDemo() bool { return os.Getenv("PORTLAB_OPEN_DEMO") == "1" }
@@ -728,7 +733,7 @@ func (c *cabinet) cors(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", c.origin)
 		w.Header().Set("Vary", "Origin")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Role-Code")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Role-Code, X-Demo-Box")
 		w.Header().Set("Access-Control-Max-Age", "600")
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -803,12 +808,12 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		writeJSON(w, 200, map[string]any{"cargo": cargoClasses, "capacity": defaultCapacity, "gate": gateName,
 			"graceMinutes": int(slotGrace / time.Minute), "publicKey": c.publicJWK(), "open": openDemo()})
 	})
-	handle("GET /api/cab/me", "carrier dispatcher gate", func(w http.ResponseWriter, _ *http.Request, who role, _ time.Time) bool {
+	handle("GET /api/cab/me", "carrier dispatcher gate terminal", func(w http.ResponseWriter, _ *http.Request, who role, _ time.Time) bool {
 		writeJSON(w, 200, who)
 		return false
 	})
 
-	handle("GET /api/cab/visits", "carrier dispatcher gate", func(w http.ResponseWriter, r *http.Request, who role, now time.Time) bool {
+	handle("GET /api/cab/visits", "carrier dispatcher gate terminal", func(w http.ResponseWriter, r *http.Request, who role, now time.Time) bool {
 		day := dayOf(r, now)
 		out := []*Visit{}
 		for _, v := range c.st.Visits {
@@ -818,7 +823,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			if who.Kind == "carrier" && v.Carrier != who.Carrier {
 				continue
 			}
-			if who.Kind == "gate" {
+			if who.Kind == "gate" || who.Kind == "terminal" {
 				copy := *v
 				copy.History = nil
 				out = append(out, &copy)
@@ -900,10 +905,15 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		return false
 	})
 
-	handle("POST /api/cab/visits/{id}/{action}", "carrier dispatcher", func(w http.ResponseWriter, r *http.Request, who role, now time.Time) bool {
+	handle("POST /api/cab/visits/{id}/{action}", "carrier dispatcher terminal", func(w http.ResponseWriter, r *http.Request, who role, now time.Time) bool {
 		v := c.find(r.PathValue("id"))
 		if v == nil || (who.Kind == "carrier" && v.Carrier != who.Carrier) {
 			fail(w, 404, "not found")
+			return false
+		}
+		// The terminal only records loading on trucks inside the port (T-0046).
+		if a := r.PathValue("action"); who.Kind == "terminal" && a != "loadstart" && a != "loadend" {
+			fail(w, 403, "terminal can only record loading")
 			return false
 		}
 		var in struct {
@@ -921,6 +931,20 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			by = who.Carrier
 		}
 		switch r.PathValue("action") {
+		case "loadstart", "loadend":
+			// Actual loading times at the terminal: plan versus actual at the quay (T-0046).
+			start := r.PathValue("action") == "loadstart"
+			if who.Kind == "carrier" || v.Status != "in" || (start && !v.LoadStart.IsZero()) || (!start && (v.LoadStart.IsZero() || !v.LoadEnd.IsZero())) {
+				fail(w, 409, "cannot record loading")
+				return false
+			}
+			if start {
+				v.LoadStart = now
+				v.History = append(v.History, Change{now, who.Kind, "loading started at " + v.Terminal})
+			} else {
+				v.LoadEnd = now
+				v.History = append(v.History, Change{now, who.Kind, fmt.Sprintf("loading finished, %d min", int(now.Sub(v.LoadStart).Minutes()))})
+			}
 		case "accredit":
 			if who.Kind != "carrier" || !in.Induction || (v.Status != "booked" && v.Status != "accredited") {
 				fail(w, 409, "cannot accredit")
@@ -1181,7 +1205,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		return false
 	})
 
-	handle("GET /api/cab/load", "carrier dispatcher gate", func(w http.ResponseWriter, r *http.Request, _ role, now time.Time) bool {
+	handle("GET /api/cab/load", "carrier dispatcher gate terminal", func(w http.ResponseWriter, r *http.Request, _ role, now time.Time) bool {
 		day := dayOf(r, now)
 		type cell struct {
 			Terminal string    `json:"terminal"`
@@ -1216,7 +1240,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		return true
 	})
 
-	handle("GET /api/cab/messages", "carrier dispatcher", func(w http.ResponseWriter, _ *http.Request, who role, _ time.Time) bool {
+	handle("GET /api/cab/messages", "carrier dispatcher terminal", func(w http.ResponseWriter, _ *http.Request, who role, _ time.Time) bool {
 		out := []CabMessage{}
 		for _, m := range c.st.Messages {
 			if who.Kind == "dispatcher" || m.To == "all" || m.To == who.Carrier {
@@ -1538,7 +1562,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 
 	// The dispatcher can restore the synthetic demo day before a presentation.
 	handle("POST /api/cab/reset", "dispatcher", func(w http.ResponseWriter, r *http.Request, _ role, _ time.Time) bool {
-		if _, demo := demoRoles[r.Header.Get("X-Role-Code")]; demo {
+		if _, demo := demoRoles[r.Header.Get("X-Role-Code")]; demo && !c.sandbox {
 			fail(w, http.StatusForbidden, "not available in the open demo")
 			return false
 		}
