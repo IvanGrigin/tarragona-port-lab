@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarragona Port Lab | Digital access pass</title>
+<link rel="stylesheet" href="sim.css?v=t17">
+<link rel="stylesheet" href="pass.css?v=t20">
+<script defer src="pass.js?v=t20"></script>
+<script defer src="pass-ui.js?v=t20"></script>
+<script defer src="comments.js?v=t21"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><span class="logo" aria-hidden="true">▰</span><span>Tarragona <b>Port Lab</b></span></a>
+  <nav aria-label="Navigation"><a href="challenges.html" data-l="tracks">Challenges</a><a href="sea.html" data-l="sea">SEA slots</a><a href="simulator.html" data-l="road">Road dispatch</a>
+  <select id="lang" aria-label="Language"><option value="en">EN</option><option value="es">ES</option><option value="ru">RU</option></select></nav>
+</header>
+<main class="pass">
+  <section class="pass-banner">
+    <p class="kicker" data-l="kicker">Challenge 2 · Accreditations</p>
+    <h1><span data-l="title">Digital access pass</span><span class="dot">.</span></h1>
+    <p data-l="intro">An occasional driver is accredited before the trip. The terminal creates the visit, the driver completes a short induction on a phone, and the gate reads the plate. No plastic card to issue or return.</p>
+  </section>
+  <div class="pass-tabs" role="tablist">
+    <button role="tab" id="tab-terminal" aria-controls="terminal" data-tab="terminal" data-l="tabTerminal">1 · Terminal or carrier</button>
+    <button role="tab" id="tab-driver" aria-controls="driver" data-tab="driver" data-l="tabDriver">2 · Driver</button>
+    <button role="tab" id="tab-gate" aria-controls="gate" data-tab="gate" data-l="tabGate">3 · Gate</button>
+  </div>
+
+  <section class="panel pass-pane" id="terminal" role="tabpanel" aria-labelledby="tab-terminal">
+    <h2 data-l="termHead">Create a visit</h2>
+    <form id="visit-form" class="pass-grid">
+      <label><span data-l="plate">Tractor plate</span><input id="v-plate" required maxlength="12" value="1234 BCD" autocomplete="off"></label>
+      <label><span data-l="trailer">Trailer plate</span><input id="v-trailer" maxlength="12" value="R 9876 XX" autocomplete="off"></label>
+      <label><span data-l="company">Carrier company</span><input id="v-company" maxlength="60" value="Transportes Demo SL" autocomplete="off"></label>
+      <label><span data-l="terminal">Terminal</span><select id="v-terminal"><option value="west" data-l="west">PIF inspection area</option><option value="central" data-l="central">Central quay yard</option><option value="navarra" data-l="navarra">Navarra quay yard</option></select></label>
+      <label><span data-l="gate">Access gate</span><select id="v-gate"><option value="eix">Eix Transversal</option></select></label>
+      <label><span data-l="seaRef">SEA reference (optional)</span><input id="v-sea" maxlength="20" autocomplete="off"></label>
+      <label><span data-l="from">Window from</span><input id="v-from" type="datetime-local" required></label>
+      <label><span data-l="to">Window to</span><input id="v-to" type="datetime-local" required></label>
+      <button class="primary" data-l="create">Create visit and driver link</button>
+    </form>
+    <output id="visit-state" class="fine" aria-live="polite"></output>
+    <div id="visit-out" hidden>
+      <p><strong data-l="visitId">Visit</strong> <code id="visit-id"></code></p>
+      <label><span data-l="driverLink">Driver link</span><input id="driver-link" readonly></label>
+      <div class="toolbar"><button type="button" id="copy-link" data-l="copy">Copy</button><a id="open-link" class="pass-button" href="#" data-l="openLink">Open as driver</a></div>
+      <p class="fine" data-l="linkNote">The link carries only visit data after the # sign, which browsers do not send to servers. It contains no name or document number.</p>
+    </div>
+  </section>
+
+  <section class="panel pass-pane" id="driver" role="tabpanel" aria-labelledby="tab-driver" hidden>
+    <h2 data-l="driverHead">Accreditation before arrival</h2>
+    <p id="driver-none" data-l="driverNone">Open the driver link created in step 1.</p>
+    <div id="driver-flow" hidden>
+      <dl id="visit-summary" class="pass-summary"></dl>
+      <form id="driver-form">
+        <fieldset><legend data-l="step1">Identity</legend>
+          <label class="check"><input type="checkbox" id="id-ok"> <span data-l="confirmId">I confirm that my identity document is valid on the visit date.</span></label>
+          <p class="fine" data-l="identityNote">Demo: nothing is stored or sent. In a pilot the port would check the document against its accreditation systems before the trip.</p>
+        </fieldset>
+        <fieldset><legend data-l="step2">Safety induction · about 90 s</legend>
+          <ol class="induction"><li data-l="ind1">Speed limit inside the port: 20 km/h unless signs say otherwise.</li><li data-l="ind2">Wear a high-visibility vest whenever you leave the cab.</li><li data-l="ind3">Never walk under suspended loads or inside crane and stacking areas.</li><li data-l="ind4">Follow the route to your terminal. Stay in the cab at the terminal unless staff instruct you.</li></ol>
+          <p class="fine" data-l="inductionDemo">Demo content, not official Port of Tarragona rules.</p>
+        </fieldset>
+        <fieldset><legend data-l="step3">Three questions</legend>
+          <div class="quiz">
+            <p data-l="q1">What is the speed limit inside the port?</p>
+            <label class="check"><input type="radio" name="q1" value="a"> 20 km/h</label><label class="check"><input type="radio" name="q1" value="b"> 50 km/h</label>
+            <p data-l="q2">When must you wear a high-visibility vest?</p>
+            <label class="check"><input type="radio" name="q2" value="a"> <span data-l="q2a">Whenever I leave the cab</span></label><label class="check"><input type="radio" name="q2" value="b"> <span data-l="q2b">Only at night</span></label>
+            <p data-l="q3">May you walk under a suspended load?</p>
+            <label class="check"><input type="radio" name="q3" value="a"> <span data-l="no">No</span></label><label class="check"><input type="radio" name="q3" value="b"> <span data-l="yes">Yes, if it is quick</span></label>
+          </div>
+        </fieldset>
+        <button class="primary" data-l="finish">Finish and get the pass</button>
+        <output id="driver-state" class="fine" aria-live="polite"></output>
+      </form>
+      <article id="pass-card" class="pass-card" hidden>
+        <p class="kicker" data-l="passHead">Single-use access pass</p>
+        <strong id="pass-plate" class="pass-plate"></strong>
+        <dl id="pass-details" class="pass-summary"></dl>
+        <p data-l="passNote">Drive up to the Eix Transversal camera. The plate opens the gate. Use the code only if the camera cannot read the plate.</p>
+        <label><span data-l="passCode">Pass code</span><textarea id="pass-token" rows="3" readonly></textarea></label>
+        <div class="toolbar"><button type="button" id="copy-token" data-l="copy">Copy</button><span><span data-l="checkCode">Check code</span> <b id="check-code" class="mono"></b></span></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="panel pass-pane" id="gate" role="tabpanel" aria-labelledby="tab-gate" hidden>
+    <h2 data-l="gateHead">Gate check · Eix Transversal</h2>
+    <form id="gate-form" class="pass-grid">
+      <label><span data-l="anpr">Plate read by the camera (simulated)</span><input id="g-plate" maxlength="12" autocomplete="off"></label>
+      <label class="wide"><span data-l="token">Pass code (optional fallback)</span><textarea id="g-token" rows="2"></textarea></label>
+      <button class="primary" data-l="check">Check access</button>
+    </form>
+    <output id="gate-result" class="gate-result" aria-live="polite" hidden></output>
+    <h3 data-l="laneHead">Lane time per truck</h3>
+    <div class="table-wrap"><table class="pass-table"><tbody>
+      <tr><th scope="row" data-l="lanePre">Pass and plate camera</th><td>20 s</td></tr>
+      <tr><th scope="row" data-l="laneCard">Port card holder</th><td>47 s</td></tr>
+      <tr><th scope="row" data-l="laneNone">Occasional driver without pass</th><td>47 + 480 s</td></tr>
+    </tbody></table></div>
+    <p class="fine" data-l="laneNote">Assumed values, not measurements. Measured lane times need the port's In–Out records.</p>
+    <details class="pass-key"><summary data-l="keyHead">Issuer key</summary>
+      <p class="fine" data-l="keyNote">Demo key generated in this browser, not a production PKI. To check passes on another device, copy the public key there.</p>
+      <textarea id="pub-key" rows="3" readonly></textarea>
+      <div class="toolbar"><button type="button" id="copy-key" data-l="copy">Copy</button><button type="button" id="import-key" data-l="importKey">Trust a pasted public key</button></div>
+      <output id="key-state" class="fine" aria-live="polite"></output>
+    </details>
+  </section>
+
+  <details class="panel pass-info" open><summary data-l="infoHead">How a pilot would work</summary>
+    <ul>
+      <li data-l="gdpr">Data minimisation: the pass holds plate, trailer, gate, terminal, time window and visit number. Identity data stay in the port's accreditation system. Visit records are deleted a fixed number of days after the window.</li>
+      <li data-l="isps">Security: identity is checked before arrival instead of at the barrier. The camera opens the gate only when plate, window and visit match. Police keep random and exception checks.</li>
+      <li data-l="fallback">No smartphone: the terminal or carrier prints the code or the check code; the plate camera still works without it.</li>
+      <li data-l="pays">Costs and benefits: the Port Authority and terminals pay for the service and save counter time, lane queues and missed slots. Carriers save waiting time; occasional drivers no longer need a card.</li>
+      <li data-l="integ">Integration points to confirm with the port: accreditation systems (SIT, SAP), SEA bookings as the source of visits, and a plate camera at Eix Transversal.</li>
+    </ul>
+  </details>
+</main>
+</body>
+</html>
