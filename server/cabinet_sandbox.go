@@ -27,6 +27,7 @@ type demoBox struct {
 }
 
 type demoRouter struct {
+	cab    *cabinet
 	real   *http.ServeMux
 	origin string
 	now    func() time.Time
@@ -35,7 +36,7 @@ type demoRouter struct {
 }
 
 func newDemoRouter(real *cabinet) *demoRouter {
-	d := &demoRouter{real: http.NewServeMux(), origin: real.origin, now: real.now, boxes: map[string]*demoBox{}}
+	d := &demoRouter{cab: real, real: http.NewServeMux(), origin: real.origin, now: real.now, boxes: map[string]*demoBox{}}
 	real.routes(d.real)
 	return d
 }
@@ -75,6 +76,12 @@ func (d *demoRouter) box(id string) (*demoBox, error) {
 }
 
 func (d *demoRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// One preflight answer for every account path: pages send X-Demo-Box even to /config.
+	if r.Method == http.MethodOptions {
+		d.cab.cors(w, r)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	id := r.Header.Get("X-Demo-Box")
 	if id == "" {
 		id = r.URL.Query().Get("box")

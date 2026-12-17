@@ -81,6 +81,14 @@ func TestDemoSandboxes(t *testing.T) {
 	if code, _ := call("GET", "visits", "demo-dispatcher", "short", ""); code != 400 {
 		t.Fatalf("bad box: %d", code)
 	}
+	// Preflight for any account path, /config included, carries the CORS headers for the site.
+	pre := httptest.NewRequest("OPTIONS", "/api/cab/config", nil)
+	pre.Header.Set("Origin", "https://ivangrigin.github.io")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, pre)
+	if rec.Code != 204 || !strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "X-Demo-Box") {
+		t.Fatalf("preflight: %d %v", rec.Code, rec.Header())
+	}
 	// Reset is allowed inside a sandbox and restores it.
 	if code, body := call("POST", "reset", "demo-dispatcher", a, ""); code != 200 {
 		t.Fatalf("reset in sandbox: %d %s", code, body)
