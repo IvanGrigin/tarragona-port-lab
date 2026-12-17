@@ -26,3 +26,5 @@ The VPS bridge is outbound alert-only. It does not poll Telegram for commands or
 node --test test_sim_engine.cjs
 (cd server && go test ./...)
 ```
+
+Use `node --expose-gc bench_sim.cjs` to print the 1,000 / 5,000 / 10,000-vehicle timing runs. This measures the simulation core on the device running the command, independently of rendering and network requests.

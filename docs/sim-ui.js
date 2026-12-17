@@ -40,7 +40,7 @@ function nearbyRoads(x1,y1,x2,y2){
 }
 const color=v=>v.priority>=70?'#ffab65':v.phase==='queued'?'#f5f8fe':'#7fcaff';
 const shown=v=>!['scheduled','staged','done','cancelled'].includes(v.phase);
-const status={scheduled:'Programat',driving:'En ruta',queued:'En cua',servicing:'En servei',hold:'Aturat',blocked:'Ruta tallada',done:'Completat',cancelled:'Cancel·lat'};
+const status={scheduled:'Programat',staged:'En espera exterior',driving:'En ruta',queued:'En cua',servicing:'En servei',hold:'Aturat',blocked:'Ruta tallada',done:'Completat',cancelled:'Cancel·lat'};
 const [dest, fleet]=[$('destination'),$('fleet')];
 dest.replaceChildren(...portMap.terminals.map(t=>new Option(L(t[1]),t[0])));
 $('policy').value='manual';
@@ -244,6 +244,7 @@ function drawMap(){
   canvas.targets=plot;
   const tick=[.25,.5,1,2,5,10,20,50,100,200,500,1000,2000].find(x=>x*view.z>=56)||2000;
   $('scale').firstElementChild.style.width=`${Math.round(tick*view.z)}px`;
+  $('map-layer').textContent=' '+L(view.z>=9?'Detall vectorial · metres':'Ortofoto 2025 · ETRS89 / UTM 31N');
   $('scale').lastElementChild.textContent=view.z>=9?`${tick} m · ${L('Detall vectorial · metres')}`:`${tick} m`;
 }
 function nearestVehicle(x,y){
@@ -336,7 +337,7 @@ $('fit').onclick=resetCamera;
 function focusVehicle(detail){
   const v=sim.fleet.get(selected);
   const [x,y]=v?sim.position(v):portMap.nodes[portMap.gates.entry];
-  view={x,y,z:detail?width/9:Math.max(view.z,width/850)};
+  view={x,y,z:detail?Math.min(width/24,height/24):Math.min(5,Math.max(view.z,width/850))};
   baseDirty=true;scheduleTile();
 }
 $('detail').onclick=()=>focusVehicle(true);
@@ -538,7 +539,8 @@ function renderLogs(){
 }
 $('filter').onchange=renderLogs;
 $('export').onclick=()=>{
-  const data={schema:1,policy:sim.mode,summary:sim.summary(),events:sim.events,commands:sim.messages,
+  const data={schema:1,language:PortLanguage.current(),policy:sim.mode,summary:sim.summary(),
+    events:sim.events.map(event=>({...event,sourceTitle:event.title,title:L(event.title),detail:D(event.detail)})),commands:sim.messages,
     assumptions:{unit:'metre/second',epsg:25831,traffic:'simulated',orthophoto:'ICGC 2025',roads:'OSM'}};
   const link=document.createElement('a');
   const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
