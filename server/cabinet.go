@@ -68,6 +68,7 @@ type Driver struct {
 	Licence    string    `json:"licence"`
 	LicenceExp time.Time `json:"licenceExpiry"`
 	Lang       string    `json:"lang"`
+	Approved   bool      `json:"approved"`
 	Status     string    `json:"status"`
 	Problems   []string  `json:"problems"`
 }
@@ -81,6 +82,7 @@ type Vehicle struct {
 	ITVExp   time.Time `json:"itvExpiry"`
 	InsExp   time.Time `json:"insuranceExpiry"`
 	ADR      bool      `json:"adr"`
+	Approved bool      `json:"approved"`
 	Status   string    `json:"status"`
 	Problems []string  `json:"problems"`
 }
@@ -168,20 +170,24 @@ type cabinet struct {
 	now    func() time.Time
 	st     cabState
 	priv   *ecdsa.PrivateKey
+	guard  failGuard
 }
+
+// Role codes shorter than this are ignored; production codes are generated with crypto/rand (24+ characters).
+const minCode = 20
 
 // parseCodes reads the dispatcher and gate codes and "carrierID:code,carrierID:code".
 func parseCodes(dispatch, gate, carriers string) map[string]role {
 	out := map[string]role{}
-	if len(dispatch) >= 8 {
+	if len(dispatch) >= minCode {
 		out[dispatch] = role{Kind: "dispatcher"}
 	}
-	if len(gate) >= 8 {
+	if len(gate) >= minCode {
 		out[gate] = role{Kind: "gate"}
 	}
 	for _, item := range strings.Split(carriers, ",") {
 		id, code, ok := strings.Cut(strings.TrimSpace(item), ":")
-		if ok && id != "" && len(code) >= 8 {
+		if ok && id != "" && len(code) >= minCode {
 			out[code] = role{Kind: "carrier", Carrier: id}
 		}
 	}
@@ -199,6 +205,10 @@ func newCabinet(path string, codes map[string]role, origin string, now func() ti
 	}
 	if c.st.Capacity == nil {
 		c.st.Capacity = map[string]int{}
+	}
+	if k := os.Getenv("PORTLAB_CABINET_KEY"); k != "" {
+		// Production: the signing key lives in the protected env file, not in the data file or its backups.
+		c.st.Key = k
 	}
 	if c.st.Key == "" {
 		priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -243,13 +253,15 @@ func (c *cabinet) save() error {
 }
 
 func (c *cabinet) who(r *http.Request) (role, bool) {
-	code := r.Header.Get("X-Role-Code")
+	given := sha256.Sum256([]byte(r.Header.Get("X-Role-Code")))
+	found, out := 0, role{}
 	for k, v := range c.codes {
-		if subtle.ConstantTimeCompare([]byte(code), []byte(k)) == 1 {
-			return v, true
+		want := sha256.Sum256([]byte(k))
+		if subtle.ConstantTimeCompare(given[:], want[:]) == 1 {
+			found, out = 1, v
 		}
 	}
-	return role{}, false
+	return out, found == 1
 }
 
 func normPlate(p string) string {
@@ -369,10 +381,7 @@ func checkDriver(d *Driver, on time.Time) {
 	if !d.LicenceExp.After(on) {
 		d.Problems = append(d.Problems, "licence expired")
 	}
-	d.Status = "verified"
-	if len(d.Problems) > 0 {
-		d.Status = "rejected"
-	}
+	d.Status = reviewStatus(d.Problems, d.Approved)
 }
 
 func checkVehicle(v *Vehicle, on time.Time) {
@@ -389,10 +398,53 @@ func checkVehicle(v *Vehicle, on time.Time) {
 	if !v.InsExp.After(on) {
 		v.Problems = append(v.Problems, "insurance expired")
 	}
-	v.Status = "verified"
-	if len(v.Problems) > 0 {
-		v.Status = "rejected"
+	v.Status = reviewStatus(v.Problems, v.Approved)
+}
+
+const maxPerCarrier = 300
+
+func (c *cabinet) count(carrier, kind string) int {
+	n := 0
+	if kind == "driver" {
+		for _, x := range c.st.Drivers {
+			if x.Carrier == carrier {
+				n++
+			}
+		}
+	} else {
+		for _, x := range c.st.Vehicles {
+			if x.Carrier == carrier {
+				n++
+			}
+		}
 	}
+	return n
+}
+
+// prune drops closed visits older than 60 days and bounds the store, so memory stays within the service limit.
+func (c *cabinet) prune(now time.Time) {
+	keep := c.st.Visits[:0]
+	for _, v := range c.st.Visits {
+		if !active(v.Status) && v.To.Before(now.AddDate(0, 0, -60)) {
+			continue
+		}
+		keep = append(keep, v)
+	}
+	c.st.Visits = keep
+	if len(c.st.Visits) > 50000 {
+		c.st.Visits = c.st.Visits[len(c.st.Visits)-50000:]
+	}
+}
+
+// reviewStatus: automatic document problems reject; otherwise the port must approve before the first booking.
+func reviewStatus(problems []string, approved bool) string {
+	switch {
+	case len(problems) > 0:
+		return "rejected"
+	case !approved:
+		return "pending"
+	}
+	return "verified"
 }
 
 func (c *cabinet) docHash(number string) string {
@@ -479,6 +531,7 @@ func (c *cabinet) seed() {
 			d := &Driver{ID: c.nextID("D"), Carrier: id, Name: person, DocType: []string{"DNI", "NIE", "EU_ID"}[j], DocLast4: fmt.Sprintf("%04d", 1000+i*300+j*7),
 				Licence: "CE", LicenceExp: day.AddDate(2, 0, 0), Lang: []string{"ca", "es", "ro"}[j]}
 			d.DocHash = c.docHash(id + d.DocLast4)
+			d.Approved = true
 			checkDriver(d, day)
 			c.st.Drivers = append(c.st.Drivers, d)
 		}
@@ -489,7 +542,7 @@ func (c *cabinet) seed() {
 		hour := day.Add(time.Duration(6+i) * time.Hour)
 		carrier := carriers[i%len(carriers)]
 		veh := &Vehicle{ID: c.nextID("T"), Carrier: carrier, Plate: plate, Trailer: fmt.Sprintf("R%04d", 2100+i*37), Body: class.Body,
-			ITVExp: day.AddDate(0, 8, 0), InsExp: day.AddDate(1, 0, 0), ADR: class.Key == "oil"}
+			ITVExp: day.AddDate(0, 8, 0), InsExp: day.AddDate(1, 0, 0), ADR: class.Key == "oil", Approved: true}
 		checkVehicle(veh, day)
 		c.st.Vehicles = append(c.st.Vehicles, veh)
 		var drv *Driver
@@ -546,8 +599,16 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 	handle := func(pattern string, roles string, fn func(w http.ResponseWriter, r *http.Request, who role, now time.Time) bool) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			c.cors(w, r)
+			ip := clientIP(r)
+			if c.guard.blocked(ip, c.now()) {
+				fail(w, http.StatusTooManyRequests, "too many attempts")
+				return
+			}
 			who, ok := c.who(r)
 			if !ok || !strings.Contains(roles, who.Kind) {
+				if !ok {
+					c.guard.failure(ip, c.now())
+				}
 				fail(w, http.StatusUnauthorized, "unauthorised")
 				return
 			}
@@ -555,6 +616,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			defer c.mu.Unlock()
 			now := c.now().UTC()
 			dirty := c.sweep(now)
+			c.prune(now)
 			if fn(w, r, who, now) || dirty {
 				// The response is already written; a failed write is retried by the next change.
 				_ = c.save()
@@ -643,7 +705,7 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		default:
 			for _, v := range c.st.Visits {
 				if (v.Plate == veh.Plate || v.Driver == drv.ID) && active(v.Status) && v.From.Equal(hour) {
-					fail(w, 409, "vehicle or driver already booked for this slot")
+					fail(w, 409, "conflict")
 					return false
 				}
 			}
@@ -736,6 +798,11 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			return false
 		}
 		plate, token := normPlate(in.Plate), strings.TrimSpace(in.Token)
+		if token != "" && plate == "" {
+			// A shared pass must not open the gate for another truck: the plate read at the gate is always required.
+			fail(w, 400, "plate required")
+			return false
+		}
 		var cands []*Visit
 		for _, v := range c.st.Visits {
 			if (token != "" && v.Pass == token) || (token == "" && plate != "" && v.Plate == plate) {
@@ -781,6 +848,9 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			return decide(nil, "NOT_INSIDE", 0)
 		}
 		// Prefer an active booking, then the window nearest to now.
+		if token != "" && len(cands) > 0 && cands[0].Plate != plate {
+			return decide(cands[0], "WRONG_PLATE", 0)
+		}
 		var best *Visit
 		rank := func(v *Visit) int {
 			if active(v.Status) {
@@ -968,18 +1038,62 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		case kind == "approve" && who.Kind == "dispatcher":
 			var in struct {
 				Company string `json:"company"`
+				Driver  string `json:"driver"`
+				Vehicle string `json:"vehicle"`
 				Status  string `json:"status"`
 			}
-			co := (*Company)(nil)
-			if json.NewDecoder(body).Decode(&in) == nil {
-				co = c.company(in.Company)
-			}
-			if co == nil || (in.Status != "approved" && in.Status != "rejected") {
+			if json.NewDecoder(body).Decode(&in) != nil || (in.Status != "approved" && in.Status != "rejected") {
 				fail(w, 400, "invalid approval")
 				return false
 			}
-			co.Status, co.Updated = in.Status, now
-			writeJSON(w, 200, co)
+			ok := in.Status == "approved"
+			switch {
+			case in.Company != "":
+				co := c.company(in.Company)
+				if co == nil {
+					fail(w, 404, "not found")
+					return false
+				}
+				co.Status, co.Updated = in.Status, now
+				writeJSON(w, 200, co)
+			case in.Driver != "":
+				var d *Driver
+				for _, x := range c.st.Drivers {
+					if x.ID == in.Driver {
+						d = x
+					}
+				}
+				if d == nil {
+					fail(w, 404, "not found")
+					return false
+				}
+				d.Approved = ok
+				checkDriver(d, now)
+				if !ok {
+					d.Status = "rejected"
+				}
+				writeJSON(w, 200, d)
+			case in.Vehicle != "":
+				var v *Vehicle
+				for _, x := range c.st.Vehicles {
+					if x.ID == in.Vehicle {
+						v = x
+					}
+				}
+				if v == nil {
+					fail(w, 404, "not found")
+					return false
+				}
+				v.Approved = ok
+				checkVehicle(v, now)
+				if !ok {
+					v.Status = "rejected"
+				}
+				writeJSON(w, 200, v)
+			default:
+				fail(w, 400, "invalid approval")
+				return false
+			}
 		case kind == "driver" && who.Kind == "carrier":
 			var in struct {
 				Name          string    `json:"name"`
@@ -995,6 +1109,10 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			}
 			d := &Driver{ID: c.nextID("D"), Carrier: who.Carrier, Name: strings.TrimSpace(in.Name), DocType: strings.ToUpper(in.DocType),
 				DocLast4: last4(in.DocNumber), DocHash: c.docHash(in.DocNumber), Licence: strings.ToUpper(in.Licence), LicenceExp: in.LicenceExpiry, Lang: in.Lang}
+			if c.count(who.Carrier, "driver") >= maxPerCarrier {
+				fail(w, 409, "limit reached")
+				return false
+			}
 			checkDriver(d, now)
 			c.st.Drivers = append(c.st.Drivers, d)
 			writeJSON(w, 201, d)
@@ -1011,7 +1129,19 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 				fail(w, 400, "invalid vehicle")
 				return false
 			}
-			v := &Vehicle{ID: c.nextID("T"), Carrier: who.Carrier, Plate: normPlate(in.Plate), Trailer: normPlate(in.Trailer), Body: in.Body,
+			if c.count(who.Carrier, "vehicle") >= maxPerCarrier {
+				fail(w, 409, "limit reached")
+				return false
+			}
+			plate := normPlate(in.Plate)
+			// One registered tractor plate belongs to one company; a second claim goes to the port as a conflict.
+			for _, x := range c.st.Vehicles {
+				if x.Plate == plate && x.Status != "rejected" {
+					fail(w, 409, "conflict")
+					return false
+				}
+			}
+			v := &Vehicle{ID: c.nextID("T"), Carrier: who.Carrier, Plate: plate, Trailer: normPlate(in.Trailer), Body: in.Body,
 				ITVExp: in.ITVExpiry, InsExp: in.InsuranceExpiry, ADR: in.ADR}
 			checkVehicle(v, now)
 			c.st.Vehicles = append(c.st.Vehicles, v)

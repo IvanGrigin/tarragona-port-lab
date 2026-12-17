@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -34,10 +35,10 @@ func (c cabClient) call(method, url, code string, body any) (int, map[string]any
 }
 
 const (
-	dispatchCode = "dispatch-code-1"
-	gateCode     = "gate-code-12345"
-	ebreCode     = "ebre-code-12345"
-	agriCode     = "agri-code-12345"
+	dispatchCode = "dispatch-code-1-long-enough"
+	gateCode     = "gate-code-12345-long-enough"
+	ebreCode     = "ebre-code-12345-long-enough"
+	agriCode     = "agri-code-12345-long-enough"
 )
 
 func newTestCabinet(t *testing.T, clock *time.Time) (cabClient, *cabinet, string) {
@@ -63,7 +64,7 @@ func TestCabinetRolesBookingGateAndExport(t *testing.T) {
 	// One-time registration: driver and vehicle documents are checked automatically.
 	exp := hour.AddDate(1, 0, 0)
 	_, drv, _ := c.call("POST", "/api/cab/register/driver", ebreCode, map[string]any{"name": "Marta R.", "docType": "dni", "docNumber": "12345678Z", "licence": "ce", "licenceExpiry": exp, "lang": "es"})
-	if drv["status"] != "verified" || drv["docLast4"] != "678Z" || strings.Contains(fmtJSON(drv), "12345678Z") {
+	if drv["status"] != "pending" || drv["docLast4"] != "678Z" || strings.Contains(fmtJSON(drv), "12345678Z") {
 		t.Fatalf("driver: %v", drv)
 	}
 	_, expired, _ := c.call("POST", "/api/cab/register/driver", ebreCode, map[string]any{"name": "Old L.", "docType": "DNI", "docNumber": "87654321X", "licence": "CE", "licenceExpiry": hour.AddDate(0, 0, -1)})
@@ -72,12 +73,30 @@ func TestCabinetRolesBookingGateAndExport(t *testing.T) {
 	}
 	_, tip, _ := c.call("POST", "/api/cab/register/vehicle", ebreCode, map[string]any{"plate": "1234-abc", "trailer": "r-77", "body": "tipper", "itvExpiry": exp, "insuranceExpiry": exp})
 	_, tank, _ := c.call("POST", "/api/cab/register/vehicle", ebreCode, map[string]any{"plate": "2222-TTT", "body": "tanker", "itvExpiry": exp, "insuranceExpiry": exp, "adr": true})
-	if tip["status"] != "verified" || tank["status"] != "verified" {
-		t.Fatalf("vehicles: %v %v", tip, tank)
+	if tip["status"] != "pending" || tank["status"] != "pending" {
+		t.Fatalf("vehicles must wait for the port: %v %v", tip, tank)
+	}
+	// Another company cannot register the same tractor plate.
+	if code, out, _ := c.call("POST", "/api/cab/register/vehicle", agriCode, map[string]any{"plate": "1234ABC", "body": "tipper", "itvExpiry": exp, "insuranceExpiry": exp}); code != 409 || out["error"] != "conflict" {
+		t.Fatalf("duplicate plate: %d %v", code, out)
 	}
 	book := func(code string, vehicle, driver any, cargo, terminal string, from time.Time) (int, map[string]any) {
 		status, out, _ := c.call("POST", "/api/cab/visits", code, map[string]any{"driver": driver, "vehicle": vehicle, "cargo": cargo, "terminal": terminal, "from": from, "sea": "SEA-1"})
 		return status, out
+	}
+	if code, out := book(ebreCode, tip["id"], drv["id"], "grain", "navarra", hour); code != 409 || out["error"] != "driver documents" {
+		t.Fatalf("unapproved driver booked: %d %v", code, out)
+	}
+	approve := func(kind string, id any) {
+		if code, out, _ := c.call("POST", "/api/cab/register/approve", dispatchCode, map[string]any{kind: id, "status": "approved"}); code != 200 || out["status"] != "verified" {
+			t.Fatalf("approve %s: %d %v", kind, code, out)
+		}
+	}
+	approve("driver", drv["id"])
+	approve("vehicle", tip["id"])
+	approve("vehicle", tank["id"])
+	if code, _, _ := c.call("POST", "/api/cab/register/approve", ebreCode, map[string]any{"driver": drv["id"], "status": "approved"}); code != 404 {
+		t.Fatalf("carrier self-approval of driver: %d", code)
 	}
 	// Cargo rules: vegetable oil only at Moll de Castella and only in a tanker; grain needs a tipper.
 	if code, _ := book(ebreCode, tank["id"], drv["id"], "oil", "navarra", hour); code != 409 {
@@ -129,7 +148,13 @@ func TestCabinetRolesBookingGateAndExport(t *testing.T) {
 		t.Fatalf("early: %v %v", g["decision"], g["minutes"])
 	}
 	now = hour.Add(10 * time.Minute)
-	if _, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"token": pass, "direction": "in"}); g["decision"] != "ADMIT" ||
+	if code, _, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"token": pass, "direction": "in"}); code != 400 {
+		t.Fatalf("token without plate: %d", code)
+	}
+	if _, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"token": pass, "plate": "9999ZZZ", "direction": "in"}); g["decision"] != "WRONG_PLATE" {
+		t.Fatalf("shared pass on another truck: %v", g["decision"])
+	}
+	if _, g, _ := c.call("POST", "/api/cab/gate", gateCode, map[string]any{"token": pass, "plate": "1234ABC", "direction": "in"}); g["decision"] != "ADMIT" ||
 		g["driver"].(map[string]any)["docLast4"] != "678Z" || g["company"] != "Transports Ebre SL (demo)" {
 		t.Fatalf("admit: %v %v %v", g["decision"], g["driver"], g["company"])
 	}
@@ -162,6 +187,9 @@ func TestCabinetRolesBookingGateAndExport(t *testing.T) {
 	_, adrv, _ := c.call("POST", "/api/cab/register/driver", agriCode, map[string]any{"name": "Luc D.", "docType": "PASSPORT", "docNumber": "FR1234567", "licence": "CE", "licenceExpiry": exp, "lang": "fr"})
 	_, reefer, _ := c.call("POST", "/api/cab/register/vehicle", agriCode, map[string]any{"plate": "9999XYZ", "body": "reefer", "itvExpiry": exp, "insuranceExpiry": exp})
 	_, atip, _ := c.call("POST", "/api/cab/register/vehicle", agriCode, map[string]any{"plate": "5555KKK", "body": "tipper", "itvExpiry": exp, "insuranceExpiry": exp})
+	approve("driver", adrv["id"])
+	approve("vehicle", reefer["id"])
+	approve("vehicle", atip["id"])
 	if code, out := book(agriCode, reefer["id"], adrv["id"], "chilled", "central", next); code != 409 || out["error"] != "slot full" {
 		t.Fatalf("full: %d %v", code, out)
 	}
@@ -234,6 +262,33 @@ func TestCabinetCompanyApproval(t *testing.T) {
 	c.call("POST", "/api/cab/register/approve", dispatchCode, map[string]any{"company": "ebre", "status": "approved"})
 	if code, out, _ := c.call("POST", "/api/cab/visits", ebreCode, map[string]any{"driver": d["id"], "vehicle": v["id"], "cargo": cargo, "terminal": "central", "from": now.Add(2 * time.Hour)}); code != 201 {
 		t.Fatalf("approved company: %d %v", code, out)
+	}
+}
+
+func TestCabinetBruteForceAndProxyTrust(t *testing.T) {
+	now := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	c, _, _ := newTestCabinet(t, &now)
+	for i := 0; i < failLimit; i++ {
+		if code, _, _ := c.call("GET", "/api/cab/me", fmt.Sprintf("guess-%02d-xxxxxxxxxxxxxxxx", i), nil); code != 401 {
+			t.Fatalf("guess %d: %d", i, code)
+		}
+	}
+	// Even the right code is refused while the client is blocked.
+	if code, _, _ := c.call("GET", "/api/cab/me", dispatchCode, nil); code != 429 {
+		t.Fatalf("blocked client: %d", code)
+	}
+	now = now.Add(failWindow + time.Minute)
+	if code, _, _ := c.call("GET", "/api/cab/me", dispatchCode, nil); code != 200 {
+		t.Fatalf("after the window: %d", code)
+	}
+	direct := httptest.NewRequest("GET", "/", nil)
+	direct.RemoteAddr = "203.0.113.9:4000"
+	direct.Header.Set("X-Real-IP", "198.51.100.1")
+	proxied := httptest.NewRequest("GET", "/", nil)
+	proxied.RemoteAddr = "172.18.0.1:4000"
+	proxied.Header.Set("X-Real-IP", "198.51.100.1")
+	if clientIP(direct) != "203.0.113.9" || clientIP(proxied) != "198.51.100.1" {
+		t.Fatalf("proxy trust: %s %s", clientIP(direct), clientIP(proxied))
 	}
 }
 

@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/subtle"
 	"encoding/json"
-	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -82,10 +81,7 @@ func (b *commentBoard) cors(w http.ResponseWriter, r *http.Request) {
 
 // allow applies a per-client limit of 12 comments per minute.
 func (b *commentBoard) allow(r *http.Request, now time.Time) bool {
-	client := r.Header.Get("X-Real-IP")
-	if client == "" {
-		client, _, _ = net.SplitHostPort(r.RemoteAddr)
-	}
+	client := clientIP(r)
 	recent := b.hits[client][:0]
 	for _, t := range b.hits[client] {
 		if now.Sub(t) < time.Minute {

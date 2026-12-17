@@ -57,7 +57,7 @@ set -a; . ./.env; set +a
 cd server && PORTLAB_LISTEN=127.0.0.1:8093 PORTLAB_SITE=../docs PORTLAB_CABINET=/tmp/portlab-cabinet.json PORTLAB_COMMENTS=/tmp/portlab-comments.json go run .
 ```
 
-Sign in on `carrier.html`, `dispatcher.html` or `gate.html` with the codes from `.env` (`ebre-local-demo`, `dispatch-local-demo`, `gate-local-demo`). A synthetic demo day is created on first start; the dispatcher can reset it.
+Sign in on `carrier.html`, `dispatcher.html` or `gate.html` with the codes from `.env` (`ebre-local-demo-2026-x`, `dispatch-local-demo-2026`, `gate-local-demo-2026-xx`). A synthetic demo day is created on first start; the dispatcher can reset it.
 
 **Tests:**
 
