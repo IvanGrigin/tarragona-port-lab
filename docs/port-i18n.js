@@ -19,6 +19,8 @@ const PORT_T={
 "Cambio (mediana)":["Change (median)", "Изменение (медиана)"],
 "Peor y mejor turno":["Worst and best shift", "Худшая и лучшая смена"],
 "Espera p95, min":["Wait p95, min", "Ожидание p95, мин"],
+"Espera en la puerta, min":["Wait at the gate, min", "Ожидание у КПП, мин"],
+"Espera en la puerta":["Wait at the gate", "Ожидание у КПП"],
 "Esperando en total":["Waiting in total", "Ждут всего"],
 "Salidas en 3 h":["Exits in 3 h", "Выезды за 3 ч"],
 "Nada":["Nothing", "Ничего"],

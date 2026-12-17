@@ -4,7 +4,8 @@ const summary=r=>[+r.time.toFixed(2),+r.wait.toFixed(2),r.waitP95,r.queue,r.wait
 test('saved run, seed 42: the numbers quoted on the slides',()=>{
   const [a,b]=c.experiment();
   assert.deepEqual(summary(a),[130.16,59.92,122,52,52,52]);
-  assert.deepEqual(summary(b),[111.02,49.29,87,6,49,59]);
+  assert.deepEqual(summary(b),[85.3,22.85,50,11,28,75]);
+  assert.deepEqual([+a.gateWait.toFixed(2),+b.gateWait.toFixed(2)],[58.71,5.39]);
   assert.deepEqual(c.experiment(),c.experiment());
 });
 test('with every measure off the trajectories are identical, whatever the parking or the response',()=>{
@@ -27,10 +28,15 @@ test('a case with no gain: parking alone, without slots or notices, changes noth
   const d=c.trips(42,100);
   assert.deepEqual(summary(c.run(d,{parking:true})),summary(c.run(d,c.NONE)));
 });
-test('a case that gets worse: SEA slots alone shorten the gate queue and lengthen the trip',()=>{
+test('SEA slots alone move waiting away from the gate without changing the trip time',()=>{
   const d=c.trips(42,100),base=c.run(d,c.NONE),sea=c.run(d,{sea:true});
-  assert.ok(sea.queue<base.queue);
-  assert.ok(sea.time>base.time);
+  assert.ok(sea.queue<base.queue && sea.gateWait<base.gateWait);
+  assert.ok(Math.abs(sea.time/base.time-1)<.03);
+});
+test('a slot is the window that contains the earliest arrival when it has room (T-0053)',()=>{
+  const d=c.trips(42,10),free=c.run(d,c.NONE),sea=c.run(d,{sea:true});
+  const at=r=>r.finished.map(x=>[x.id,x.arrive]).sort((a,b)=>a[0]-b[0]);
+  assert.deepEqual(at(sea),at(free));
 });
 test('the study reports every variant against the same baseline',()=>{
   const rows=c.study(5,60);

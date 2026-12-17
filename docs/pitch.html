@@ -9,15 +9,16 @@
 <p>El aparcamiento es una propuesta: ubicación y aforo hay que acordarlos con el puerto.</p></section></div>
 <div><section><small>04　 /　 DEMORAS</small><h2>Los mismos 35 minutos, dos decisiones</h2><div class="cards"><article><strong>Sin descuento</strong><h3>Se estropeó la grúa</h3>El despachador la marca como retraso de la terminal. Puntos y bono intactos. Igual con avería, control o descanso obligatorio.</article><article><strong>−15 puntos</strong><h3>Se quedó porque quiso</h3>El despachador lo confirma. 10 min de cortesía, después 5 puntos por cada 10 min iniciados, máximo 20. Se suspende el bono del viaje.</article><article><strong>0 €</strong><h3>Nadie paga nada</h3>No se calcula ningún recargo. El transportista ve el cálculo y puede reclamar. Los puntos no cambian la probabilidad de inspección.</article></div></section></div>
 <div class="wash"><section><small>05　 /　 EXPERIMENTO · SIMULACIÓN, NO MEDICIÓN</small><h2>Qué aporta cada medida</h2>
-<div class="split5"><table class="contrib"><thead><tr><th>Medida · mediana de 30 turnos</th><th>Tiempo medio</th></tr></thead><tbody>
-<tr><td>Solo acreditación previa</td><td class="good">−25 %</td></tr>
-<tr><td>Solo aviso de salida</td><td class="good">−4 %</td></tr>
-<tr><td>Aviso de salida + aparcamiento</td><td class="good">−8 %</td></tr>
-<tr><td>Solo citas SEA</td><td class="bad">+7 %</td></tr>
-<tr><td>Todo menos SEA</td><td class="good">−38 %</td></tr>
-<tr><td><b>Las cuatro medidas</b></td><td class="good"><b>−17 %</b></td></tr></tbody></table>
-<div class="facts"><p><b>Turno de ejemplo (semilla 42), cuatro medidas:</b></p><p>Tiempo medio <b>130 → 111 min</b></p><p>Cola en la puerta <b>52 → 6</b></p><p>Esperando en total <b>52 → 49</b></p><p>Salidas en las 3 primeras horas <b>52 → 59</b></p></div></div>
-<p class="note">Las citas SEA sacan la cola de la puerta, pero no crean capacidad: solas alargan el viaje. El tiempo lo ganan la acreditación previa y liberar antes el interior.</p><a href="index.html#demo">Repetir el experimento ↗</a></section></div>
+<div class="split5"><table class="contrib"><thead><tr><th>Medida · mediana de 30 turnos</th><th>Tiempo medio</th><th>Espera en puerta</th></tr></thead><tbody>
+<tr><td>Sin medidas</td><td>134 min</td><td>62 min</td></tr>
+<tr><td>Solo acreditación previa</td><td class="good">−25 %</td><td>31 min</td></tr>
+<tr><td>Solo aviso de salida</td><td class="good">−4 %</td><td>59 min</td></tr>
+<tr><td>Aviso de salida + aparcamiento</td><td class="good">−8 %</td><td>58 min</td></tr>
+<tr><td>Solo citas SEA</td><td>0 %</td><td class="good">47 min</td></tr>
+<tr><td>Todo menos SEA</td><td class="good">−38 %</td><td>20 min</td></tr>
+<tr><td><b>Las cuatro medidas</b></td><td class="good"><b>−36 %</b></td><td class="good"><b>6 min</b></td></tr></tbody></table>
+<div class="facts"><p><b>Turno de ejemplo (semilla 42), cuatro medidas:</b></p><p>Tiempo medio <b>130 → 85 min</b></p><p>Espera en la puerta <b>59 → 5 min</b></p><p>Cola en la puerta <b>52 → 11</b></p><p>Esperando en total <b>52 → 28</b></p><p>Salidas en las 3 primeras horas <b>52 → 75</b></p></div></div>
+<p class="note">Las citas SEA no crean capacidad: solas no cambian el viaje, pero pasan la espera de la puerta al origen. El tiempo lo ganan la acreditación previa y liberar antes el interior; SEA vacía la puerta.</p><a href="index.html#demo">Repetir el experimento ↗</a></section></div>
 <div><section><small>06　 /　 PILOTO</small><h2>Qué hay, qué suponemos, qué pedimos</h2>
 <div class="cards"><article><h3>Hecho</h3>Prototipo con las cinco apps, parking con plazas, revisión de demoras y experimento reproducible.</article><article><h3>Supuesto</h3>Todos los tiempos del experimento, la conducta de los conductores, el aforo del parking. No hay integración con SIT/SAP ni con SEA.</article><article><h3>Pedimos</h3>Un piloto en una terminal agroalimentaria: cinco horas por camión (listo, cita, entrada, fin de carga, salida), empezando solo con avisos.</article></div>
 <a href="solution.html">Leer guion y supuestos ↗</a></section></div>

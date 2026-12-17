@@ -31,8 +31,10 @@ const comparePort = (() => {
     const earliest=x=>x.ready+p.originTravel;
     let slots=[];
     if(m.sea){
-      const caps=Array(10+Math.ceil(input.length/10)).fill(10);
-      slots=solve(input.map(x=>({id:x.id,start:0,end:caps.length-1,eta:Math.ceil(earliest(x)/20),cleared:true,weight:1})),caps,caps).slots;
+      // SEA capacity per 20 min = the 12 loading bays below (mean bay time ~19 min gives ~12.6 trucks per 20 min).
+      // The slot is the 20-minute window that contains the earliest arrival; the truck may come anywhere inside it.
+      const caps=Array(10+Math.ceil(input.length/12)).fill(12);
+      slots=solve(input.map(x=>({id:x.id,start:0,end:caps.length-1,eta:Math.floor(earliest(x)/20),cleared:true,weight:1})),caps,caps).slots;
     }
     const all=input.map((x,i)=>({...x,target:m.sea&&slots[i]!=null?Math.max(20*slots[i],earliest(x)):earliest(x)}));
     const pending=[],gate=[],lane=[],yard=[],bays=[],finished=[],history=[];
@@ -99,9 +101,11 @@ const comparePort = (() => {
     // Waiting = everything between being ready and reaching the gate lane, beyond the nominal drive from origin.
     const waits=sorted(x=>Math.max(0,x.laneAt-x.ready-p.originTravel));
     const times=sorted(x=>x.exit-x.ready);
+    // Waiting at the gate only: from reaching the port until entering the gate lane. SEA moves waiting from here to origin.
+    const gateWait=mean(finished.map(x=>x.laneAt-x.arrive));
     const peak=f=>history.reduce((s,h)=>Math.max(s,f(h)),0);
     return {history,finished,overflow,
-      time:mean(times),timeP95:p95(times),wait:mean(waits),waitP95:p95(waits),
+      time:mean(times),timeP95:p95(times),wait:mean(waits),gateWait,waitP95:p95(waits),
       park:peak(h=>h.park),after:peakAfter,queue:peak(h=>h.queue),waiting:peak(h=>h.queue+h.park+h.remote),
       rate:history[Math.min(180,history.length-1)].out/3};
   }
@@ -111,7 +115,7 @@ const comparePort = (() => {
   }
   function study(seeds=30,n=100,params={}){
     const med=v=>{const s=[...v].sort((a,b)=>a-b),h=s.length>>1;return s.length%2?s[h]:(s[h-1]+s[h])/2;};
-    const rows=VARIANTS.map(([key])=>({key,change:[],time:[],wait:[],waitP95:[],queue:[],waiting:[],out:[]}));
+    const rows=VARIANTS.map(([key])=>({key,change:[],time:[],gateWait:[],wait:[],waitP95:[],queue:[],waiting:[],out:[]}));
     for(let seed=1;seed<=seeds;seed++){
       const data=trips(seed,n);
       let base=null;
@@ -119,11 +123,11 @@ const comparePort = (() => {
         const r=run(data,measures,params), row=rows[i];
         base=base||r;
         row.change.push(100*(r.time/base.time-1));
-        row.time.push(r.time);row.wait.push(r.wait);row.waitP95.push(r.waitP95);row.queue.push(r.queue);row.waiting.push(r.waiting);row.out.push(Math.round(r.rate*3));
+        row.time.push(r.time);row.gateWait.push(r.gateWait);row.wait.push(r.wait);row.waitP95.push(r.waitP95);row.queue.push(r.queue);row.waiting.push(r.waiting);row.out.push(Math.round(r.rate*3));
       });
     }
     return rows.map(r=>({key:r.key,time:med(r.time),change:med(r.change),min:Math.min(...r.change),max:Math.max(...r.change),
-      wait:med(r.wait),waitP95:med(r.waitP95),queue:med(r.queue),waiting:med(r.waiting),out:med(r.out)}));
+      gateWait:med(r.gateWait),wait:med(r.wait),waitP95:med(r.waitP95),queue:med(r.queue),waiting:med(r.waiting),out:med(r.out)}));
   }
   return {experiment,review,trips,run,study,DEFAULTS,NONE,ALL,VARIANTS};
 })();
