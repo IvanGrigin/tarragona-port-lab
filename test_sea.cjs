@@ -57,3 +57,20 @@ test('FIFO respects revised arrival order and maps the results back to the origi
   const p=planSEA([{...j,eta:1},{...j,eta:0}],[1,1],[1,1]);
   assert.deepEqual(p.fifo,[null,1]);
 });
+
+test('account bookings: three 20-minute periods per hour, each truck stays in its hour or the next, no period over capacity',()=>{
+  const {periodCaps,accountsToSEA}=require('./docs/sea.js');
+  assert.deepEqual(periodCaps(4),[2,1,1]);
+  assert.equal(periodCaps(7).reduce((a,b)=>a+b,0),7);
+  // Six trucks booked in hour 8, terminal capacity 4 per hour: two must go to hour 9.
+  const visits=Array.from({length:6},(_,i)=>({id:'V'+i,cargo:i===5?'urgent':'standard',h:8}));
+  const caps=Array(24).fill(4);
+  const {jobs,terminal,gate}=accountsToSEA(visits,caps,v=>v.h);
+  const plan=planSEA(jobs,terminal,gate);
+  assert.equal(plan.count,6);
+  plan.slots.forEach(t=>{assert(t>=24&&t<=29);});
+  plan.load.forEach((n,t)=>assert(n<=terminal[t],`period ${t}`));
+  assert.equal(plan.slots.filter(t=>Math.floor(t/3)===9).length,2);
+  // The urgent truck keeps its booked hour.
+  assert.equal(Math.floor(plan.slots[5]/3),8);
+});

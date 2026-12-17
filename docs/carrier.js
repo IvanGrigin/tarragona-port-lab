@@ -41,6 +41,8 @@ C.add({
   itv:['ITV valid until','ITV válida hasta','Техосмотр до'],ins:['Insurance valid until','Seguro válido hasta','Страховка до'],adr:['ADR equipped','Equipado ADR','Оснащена для ADR'],
   drivers:['Drivers','Conductores','Водители'],vehicles:['Vehicles','Vehículos','Машины'],status:['Status','Estado','Статус'],problems:['Problems','Problemas','Проблемы'],
   doc:['Document','Documento','Документ'],window:['Window','Franja','Окно'],receipt:['Exit receipt','Recibo de salida','Квитанция о выезде'],
+  earlyTh:['Early','Pronto','Раньше'],devTh:['Entry vs slot, min','Entrada vs franja, min','Въезд от слота, мин'],rebookTh:['Moved','Movidas','Перенесены'],
+  allowedStay:['allowed {0} min','permitido {0} min','норма {0} мин'],overstayFee:['over by {0} min, surcharge €{1}','exceso {0} min, recargo {1} €','сверх нормы {0} мин, доплата {1} €'],bonusLost:['punctuality bonus lost','bonificación de puntualidad perdida','бонус за пунктуальность потерян'],
   inAt:['in','entrada','въезд'],outAt:['out','salida','выезд'],minutes:['min inside','min dentro','мин на территории'],onTime:['on time','puntual','вовремя'],late:['late','tarde','с опозданием'],
   passTitle:['Digital pass','Pase digital','Цифровой пропуск'],checkCode:['Check code','Código de control','Проверочный код'],copy:['Copy code','Copiar código','Скопировать код'],
   driverLink:["Open on the driver's phone","Abrir en el móvil del conductor",'Открыть на телефоне водителя'],copied:['Copied','Copiado','Скопировано'],
@@ -159,7 +161,8 @@ async function renderVisits(){
       el('div',{className:'cab-row'},[el('strong',{textContent:`${C.fmtTime(v.from)}–${C.fmtTime(v.to)} · ${v.plate}`}),chip(v.status)]),
       el('p',{className:'cab-fine',textContent:`${v.id} · ${L('c_'+v.cargo)} (${L('b_'+v.body)}) · ${L('t_'+v.terminal)} · ${driverName(v.driver)}${v.sea?' · '+v.sea:''}${v.late?' · '+L('late'):''}`}),
       v.pass&&v.status==='accredited'?passBlock(v):null,
-      v.receipt?el('p',{textContent:`${L('receipt')}: ${L('inAt')} ${C.fmtTime(v.receipt.in)} · ${L('outAt')} ${C.fmtTime(v.receipt.out)} · ${v.receipt.minutes} ${L('minutes')} · ${L(v.receipt.onTime?'onTime':'late')}`}):null,
+      v.receipt?el('p',{textContent:`${L('receipt')}: ${L('inAt')} ${C.fmtTime(v.receipt.in)} · ${L('outAt')} ${C.fmtTime(v.receipt.out)} · ${v.receipt.minutes} ${L('minutes')} · ${L(v.receipt.onTime?'onTime':'late')}`+
+        (v.receipt.allowedMinutes?` · ${L('allowedStay',v.receipt.allowedMinutes)}`:'')+(v.receipt.overstayMinutes>0?` · ${L('overstayFee',v.receipt.overstayMinutes,v.receipt.surchargeEUR)}${v.receipt.bonusLost?' · '+L('bonusLost'):''}`:'')}):null,
       actions]);
   }));
 }
@@ -268,7 +271,7 @@ async function renderMessages(){
 }
 async function renderStats(){
   const rows=await C.api('carrier','/stats');
-  table($('t-stats'),['carriersTh','visitsTh','onTimeTh','lateTh','noShowTh','cancelledTh','turnTh','overTh','feeTh'],rows.map(r=>[r.carrier,r.visits,r.onTime,r.late,r.noShow,r.cancelled,r.turnroundMinutes?r.turnroundMinutes.toFixed(0):'—',r.overstays||0,r.surchargeEUR||0]));
+  table($('t-stats'),['carriersTh','visitsTh','onTimeTh','earlyTh','lateTh','noShowTh','devTh','rebookTh','cancelledTh','turnTh','overTh','feeTh'],rows.map(r=>[r.carrier,r.visits,r.onTime,r.early||0,r.late,r.noShow,r.absDeviationMinutes?`${r.deviationMinutes>0?'+':''}${r.deviationMinutes} (±${r.absDeviationMinutes})`:'—',r.rebooked||0,r.cancelled,r.turnroundMinutes?r.turnroundMinutes.toFixed(0):'—',r.overstays||0,r.surchargeEUR||0]));
 }
 
 $('day').onchange=refresh;

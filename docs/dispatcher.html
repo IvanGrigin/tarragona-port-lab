@@ -29,8 +29,10 @@
 .login{max-width:420px;margin:40px auto}.login input{margin:6px 0}
 @media(max-width:1000px){.disp-grid{grid-template-columns:1fr}.disp .coal-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style>
+<script defer src="forecast.js?v=t41"></script>
+<script defer src="sea.js?v=t43"></script>
 <script defer src="cabinet.js?v=t39"></script>
-<script defer src="dispatcher.js?v=t41"></script>
+<script defer src="dispatcher.js?v=t43"></script>
 <script defer src="comments.js?v=t21"></script>
 <link rel="stylesheet" href="mobile.css?v=t40">
 </head>
@@ -70,6 +72,20 @@
       <div class="panel-head tight"><p class="kicker" data-l="loadKicker">Slots · Europe/Madrid time</p><h2 data-l="loadTitle">Terminal load by hour</h2></div>
       <p class="fine" data-l="loadNote">Booked trucks / capacity per hour. Click a cell to change the capacity of that hour.</p>
       <div class="table-wrap"><table class="heat" id="heat"></table></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head tight"><p class="kicker" data-l="gfKicker">Eix Transversal · next hours</p><h2 data-l="gfTitle">Gate forecast from today's bookings</h2></div>
+      <p class="fine" id="gf-note"></p>
+      <div class="table-wrap"><table class="heat" id="gf"></table></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head tight"><p class="kicker" data-l="seaKicker">SEA · 20-minute loading periods</p><h2 data-l="seaTitle">Plan loading periods for a terminal</h2></div>
+      <p class="fine" data-l="seaNote">A booking holds a one-hour gate window; the terminal loads in three 20-minute periods per hour. The SEA optimiser (min-cost flow) first serves as many trucks as possible, then minimises weighted delay; a truck may slip to the next hour, urgent cargo weighs three times more.</p>
+      <div class="cab-row"><label><span data-l="hTerminal">Terminal</span> <select id="sea-terminal"></select></label> <button type="button" id="sea-run" class="act" data-l="seaRun">Plan loading periods</button></div>
+      <p class="fine" id="sea-sum"></p>
+      <div class="table-wrap"><table class="heat" id="sea"></table></div>
     </section>
 
     <div class="disp-grid">

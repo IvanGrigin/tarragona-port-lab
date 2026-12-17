@@ -194,6 +194,10 @@ func TestCabinetRolesBookingGateAndExport(t *testing.T) {
 	if !strings.Contains(string(stats), `"carrier":"ebre"`) || strings.Contains(string(stats), `"carrier":"agri"`) || !strings.Contains(string(stats), `"onTime":1`) {
 		t.Fatalf("stats: %s", stats)
 	}
+	// Plan versus actual: entered 10 minutes after the slot start, not early, not moved yet.
+	if !strings.Contains(string(stats), `"early":0`) || !strings.Contains(string(stats), `"deviationMinutes":10`) || !strings.Contains(string(stats), `"rebooked":0`) {
+		t.Fatalf("plan versus actual: %s", stats)
+	}
 	if code, _, _ := c.call("GET", "/api/cab/events?format=csv", gateCode, nil); code != 401 {
 		t.Fatalf("gate csv: %d", code)
 	}
@@ -230,6 +234,9 @@ func TestCabinetRolesBookingGateAndExport(t *testing.T) {
 	_, _, msgsOther := c.call("GET", "/api/cab/messages", ebreCode, nil)
 	if !strings.Contains(string(msgs), "berth busy") || strings.Contains(string(msgsOther), "berth busy") {
 		t.Fatalf("messages: %s | %s", msgs, msgsOther)
+	}
+	if _, _, st := c.call("GET", "/api/cab/stats", agriCode, nil); !strings.Contains(string(st), `"rebooked":1`) {
+		t.Fatalf("rebooking not counted: %s", st)
 	}
 
 	// No-show after the window plus grace.

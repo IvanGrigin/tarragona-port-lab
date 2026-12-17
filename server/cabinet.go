@@ -15,13 +15,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	_ "time/tzdata"
 )
 
 const gateName = "Eix Transversal"
@@ -659,12 +662,16 @@ func (c *cabinet) nextID(prefix string) string {
 // seed creates a clearly marked synthetic day so every role has something to work with.
 func (c *cabinet) seed() {
 	now := c.now().UTC()
-	day := now.Truncate(24 * time.Hour)
+	day := madridDay(now)
 	carriers := []string{}
 	for _, r := range c.codes {
 		if r.Kind == "carrier" {
 			carriers = append(carriers, r.Carrier)
 		}
+	}
+	// The open demo carrier must own seeded visits, or its account is empty.
+	if d := demoRoles["demo-carrier"].Carrier; openDemo() && !slices.Contains(carriers, d) {
+		carriers = append(carriers, d)
 	}
 	sort.Strings(carriers)
 	if len(carriers) == 0 {
@@ -737,11 +744,24 @@ func fail(w http.ResponseWriter, code int, reason string) {
 	writeJSON(w, code, map[string]string{"error": reason})
 }
 
-func dayOf(r *http.Request, now time.Time) time.Time {
-	if d, err := time.Parse("2006-01-02", r.URL.Query().Get("day")); err == nil {
-		return d
+// The port works on Europe/Madrid days: a day starts at local midnight, not at 00:00 UTC.
+var madrid = func() *time.Location {
+	if l, err := time.LoadLocation("Europe/Madrid"); err == nil {
+		return l
 	}
-	return now.UTC().Truncate(24 * time.Hour)
+	return time.FixedZone("CET", 3600)
+}()
+
+func madridDay(t time.Time) time.Time {
+	y, m, d := t.In(madrid).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, madrid).UTC()
+}
+
+func dayOf(r *http.Request, now time.Time) time.Time {
+	if d, err := time.ParseInLocation("2006-01-02", r.URL.Query().Get("day"), madrid); err == nil {
+		return d.UTC()
+	}
+	return madridDay(now)
 }
 
 func (c *cabinet) routes(mux *http.ServeMux) {
@@ -1411,9 +1431,15 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			Overstays int     `json:"overstays"`
 			Surcharge int     `json:"surchargeEUR"`
 			Risk      int     `json:"risk"`
+			// Plan versus actual (T-0042): entries before the slot start (inside the grace), mean signed and absolute
+			// deviation of the entry from the slot start, and visits moved to another hour at least once.
+			Early     int     `json:"early"`
+			Deviation float64 `json:"deviationMinutes"`
+			AbsDev    float64 `json:"absDeviationMinutes"`
+			Rebooked  int     `json:"rebooked"`
 		}
 		byCarrier := map[string]*row{}
-		turns := map[string]int{}
+		turns, entered := map[string]int{}, map[string]int{}
 		for _, v := range c.st.Visits {
 			if who.Kind == "carrier" && v.Carrier != who.Carrier {
 				continue
@@ -1434,6 +1460,21 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 			case v.Status == "in" || v.Status == "out":
 				x.OnTime++
 			}
+			for _, h := range v.History {
+				if strings.HasPrefix(h.What, "moved ") {
+					x.Rebooked++
+					break
+				}
+			}
+			if !v.InAt.IsZero() {
+				d := v.InAt.Sub(v.From).Minutes()
+				x.Deviation += d
+				x.AbsDev += math.Abs(d)
+				entered[v.Carrier]++
+				if d < 0 {
+					x.Early++
+				}
+			}
 			if v.Receipt != nil {
 				x.Turnround += float64(v.Receipt.Minutes)
 				turns[v.Carrier]++
@@ -1447,6 +1488,9 @@ func (c *cabinet) routes(mux *http.ServeMux) {
 		for k, x := range byCarrier {
 			if turns[k] > 0 {
 				x.Turnround /= float64(turns[k])
+			}
+			if n := float64(entered[k]); n > 0 {
+				x.Deviation, x.AbsDev = math.Round(10*x.Deviation/n)/10, math.Round(10*x.AbsDev/n)/10
 			}
 			x.Risk = c.riskOf(func(v *Visit) bool { return v.Carrier == k }, func(i Incident) bool { return i.Carrier == k }).Risk
 			out = append(out, x)

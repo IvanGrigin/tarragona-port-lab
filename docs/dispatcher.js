@@ -21,6 +21,9 @@
     reviewDriver:['Driver {0} · {1} …{2} · licence {3} · {4}','Conductor {0} · {1} …{2} · permiso {3} · {4}','Водитель {0} · {1} …{2} · права {3} · {4}'],
     reviewVehicle:['Tractor {0} · trailer {1} · {2} · {3}','Tractora {0} · remolque {1} · {2} · {3}','Тягач {0} · прицеп {1} · {2} · {3}'],noProblems:['No document problems.','Sin problemas de documentación.','Проблем с документами нет.'],
     msgKicker:['To carriers','A transportistas','Перевозчикам'],msgTitle:['Messages','Mensajes','Сообщения'],msgTo:['Recipient','Destinatario','Кому'],msgText:['Message','Mensaje','Текст'],send:['Send','Enviar','Отправить'],all:['All carriers','Todos los transportistas','Всем перевозчикам'],noMsgs:['No messages yet.','Aún no hay mensajes.','Сообщений пока нет.'],
+    hEarly:['Early','Pronto','Раньше'],hDev:['Entry vs slot, min','Entrada vs franja, min','Въезд от слота, мин'],hRebook:['Moved','Movidas','Перенесены'],
+    callIn:['Call in','Llamar','Вызвать'],callInDone:['Called in: the carrier got a message to leave the parking.','Llamado: el transportista recibió el aviso para salir del aparcamiento.','Вызван: перевозчик получил сообщение выехать с парковки.'],
+    overTag:['over stay by {0} min','excede {0} min','сверх нормы {0} мин'],insideUntil:['inside, allowed until {0}','dentro, permitido hasta {0}','внутри, норма до {0}'],
     hOver:['Overstays','Excesos','Простои'],hFee:['Surcharge, €','Recargo, €','Доплата, €'],
     riskTitle:['Risk rating: who to inspect first','Riesgo: a quién inspeccionar primero','Рейтинг риска: кого досматривать первым'],
     hWho:['Company, driver or truck','Empresa, conductor o camión','Компания, водитель или машина'],hRisk:['Risk 0–100','Riesgo 0–100','Риск 0–100'],hWhy:['Why','Motivos','Почему'],
@@ -46,6 +49,19 @@
     e_unauthorised:['Session expired. Sign in again.','Sesión caducada. Vuelve a entrar.','Сессия истекла. Войдите снова.'],'e_slot full':['That hour is full.','Esa hora está completa.','Этот час заполнен.'],
     'e_cannot move':['This visit can no longer be moved.','Esta visita ya no se puede mover.','Этот визит уже нельзя перенести.'],'e_cannot cancel':['This visit can no longer be cancelled.','Esta visita ya no se puede cancelar.','Этот визит уже нельзя отменить.'],
     'e_invalid capacity':['Capacity must be 0 to 50.','La capacidad debe estar entre 0 y 50.','Мощность должна быть от 0 до 50.'],'e_invalid message':['Write a message of up to 500 characters.','Escribe un mensaje de hasta 500 caracteres.','Напишите сообщение до 500 символов.'],
+    gfKicker:['Eix Transversal · today, Europe/Madrid','Eix Transversal · hoy, hora de Madrid','Eix Transversal · сегодня, время Мадрида'],gfTitle:["Gate forecast from today's bookings",'Previsión del acceso con las reservas de hoy','Прогноз въезда по сегодняшним броням'],
+    gfNote:['Forecast per hour = trucks without a booking (half of the 2025 hourly profile, since about half of the trucks use SEA) + the {0} bookings in the system, spread by the assumed punctuality. A usual day carries about {1} bookings, so while the system holds fewer the forecast is low. Gate capacity {2} trucks/h (3 lanes × 42).',
+      'Previsión por hora = camiones sin cita (la mitad del perfil horario de 2025, porque cerca de la mitad usa SEA) + las {0} reservas del sistema, repartidas según la puntualidad supuesta. Un día normal tiene unas {1} reservas; mientras el sistema tenga menos, la previsión sale baja. Capacidad del acceso {2} camiones/h (3 carriles × 42).',
+      'Прогноз на час = грузовики без записи (половина почасового профиля 2025 года, так как примерно половина машин работает через SEA) + {0} броней в системе, распределённых по принятой пунктуальности. В обычный день около {1} броней; пока их в системе меньше, прогноз занижен. Пропускная способность въезда {2} машин/ч (3 полосы × 42).'],
+    seaKicker:['SEA · 20-minute loading periods','SEA · periodos de carga de 20 minutos','SEA · 20-минутные периоды погрузки'],seaTitle:['Plan loading periods for a terminal','Planificar periodos de carga de una terminal','Спланировать периоды погрузки терминала'],
+    seaNote:['A booking holds a one-hour gate window; the terminal loads in three 20-minute periods per hour. The SEA optimiser (min-cost flow) first serves as many trucks as possible, then minimises weighted delay; a truck may slip to the next hour, urgent cargo weighs three times more.',
+      'Una reserva ocupa una franja de acceso de una hora; la terminal carga en tres periodos de 20 minutos por hora. El optimizador SEA (flujo de coste mínimo) atiende primero al máximo de camiones y después minimiza el retraso ponderado; un camión puede pasar a la hora siguiente y la carga urgente pesa el triple.',
+      'Бронь занимает часовое окно въезда; терминал грузит тремя 20-минутными периодами в час. Оптимизатор SEA (поток минимальной стоимости) сначала обслуживает как можно больше машин, затем минимизирует взвешенную задержку; машина может сдвинуться на следующий час, срочный груз весит втрое больше.'],
+    seaRun:['Plan loading periods','Planificar periodos','Спланировать периоды'],seaPeriod:['Loading period','Periodo de carga','Период погрузки'],seaBooked:['Booked hour','Hora reservada','Забронированный час'],
+    seaApply:['Move to {0}','Mover a {0}','Перенести на {0}'],seaKeep:['keeps its hour','mantiene su hora','остаётся в своём часе'],seaNone:['not served today','sin atender hoy','сегодня не обслуживается'],
+    seaSum:['{0} trucks · {1} served · {2} moved to the next hour · weighted delay {3} min','{0} camiones · {1} atendidos · {2} pasan a la hora siguiente · retraso ponderado {3} min','{0} машин · {1} обслужено · {2} сдвигаются на следующий час · взвешенная задержка {3} мин'],
+    seaEmpty:['No future bookings at this terminal today.','No hay reservas futuras hoy en esta terminal.','На этом терминале сегодня нет будущих броней.'],
+    gfHour:['Hour','Hora','Час'],gfBase:['Without booking','Sin cita','Без записи'],gfBooked:['Booked','Con cita','По записи'],gfMean:['Forecast','Previsión','Прогноз'],gfP90:['P90','P90','P90'],gfStatus:['Gate','Acceso','Въезд'],gfOver:['over capacity','supera capacidad','перегрузка'],gfOk:['ok','ok','норма'],
     e_other:['Request failed ({0}).','La solicitud falló ({0}).','Запрос не выполнен ({0}).'],problemDriver:['Driver {0} ({1}): {2}','Conductor {0} ({1}): {2}','Водитель {0} ({1}): {2}'],problemVehicle:['Vehicle {0} ({1}): {2}','Vehículo {0} ({1}): {2}','Машина {0} ({1}): {2}']
   });
   const TERMINALS=['central','navarra','west'],CARGO=['standard','grain','meal','oil','chilled','inspection','urgent'],STATUS=['booked','accredited','in','out','noshow','cancelled'];
@@ -78,6 +94,42 @@
       return el('td',{},b);})]));
     $('heat').replaceChildren(el('thead',{},head),el('tbody',{},rows));
   }
+  // Gate forecast (T-0041): the same model as the forecast page, fed with this day's bookings from the accounts.
+  const GATE_CAP=3*42;
+  const localMin=t=>PortForecast.parseTime(new Date(t).toLocaleString('sv-SE',{timeZone:'Europe/Madrid'}));
+  function renderGateForecast(){
+    if(typeof PortForecast==='undefined'||!data.load.length)return;
+    const hours=[...new Set(data.load.map(c=>c.hour))].sort(),start=localMin(hours[0]),n=hours.length;
+    const prof=gfProfile||(gfProfile=PortForecast.profile(PortForecast.demoSeries()));
+    const bookings=data.visits.filter(v=>v.status!=='cancelled'&&v.status!=='noshow').map(v=>({id:v.id,slot:localMin(v.from),status:'active'}));
+    const rows=PortForecast.forecast(prof,start,bookings,n);
+    $('gf-note').textContent=L('gfNote',bookings.length,PortForecast.usualBooked(prof,start,n),GATE_CAP);
+    const head=el('tr',{},['gfHour','gfBase','gfBooked','gfMean','gfP90','gfStatus'].map(k=>el('th',{scope:'col',textContent:L(k)})));
+    $('gf').replaceChildren(el('thead',{},head),el('tbody',{},rows.map((r,i)=>{
+      const over=r.mean>GATE_CAP,f=x=>x.toFixed(0);
+      return el('tr',{},[el('th',{scope:'row',textContent:C.fmtTime(hours[i])}),...[f(r.baseline),r.booked.toFixed(1),f(r.mean),f(r.p90)].map(x=>el('td',{textContent:x})),
+        el('td',{},el('button',{type:'button',disabled:true,className:over?'l3':r.p90>GATE_CAP?'l2':'l1',textContent:L(over?'gfOver':'gfOk')}))]);})));
+  }
+  let gfProfile=null;
+  // SEA loading periods (T-0043): the account bookings of one terminal through planSEA, one time model for both.
+  function planTerminal(){
+    const t=$('sea-terminal').value,hours=[...new Set(data.load.map(c=>c.hour))].sort(),now=Date.now();
+    const caps=hours.map(h=>data.load.find(c=>c.terminal===t&&c.hour===h)?.capacity||0);
+    const visits=data.visits.filter(v=>v.terminal===t&&(v.status==='booked'||v.status==='accredited')&&Date.parse(v.from)+3600e3>now&&hours.includes(v.from));
+    if(!visits.length){$('sea-sum').textContent=L('seaEmpty');$('sea').replaceChildren();return;}
+    const {jobs,terminal,gate}=accountsToSEA(visits,caps,v=>hours.indexOf(v.from),GATE_CAP);
+    const plan=planSEA(jobs,terminal,gate),at=p=>Date.parse(hours[0])+p*20*60e3;
+    const moved=plan.slots.filter((p,i)=>p!==null&&Math.floor(p/3)!==jobs[i].start/3).length;
+    $('sea-sum').textContent=L('seaSum',visits.length,plan.count,moved,plan.delay);
+    const head=el('tr',{},['hPlate','hCargo','seaBooked','seaPeriod','hActions'].map(k=>el('th',{scope:'col',textContent:L(k)})));
+    $('sea').replaceChildren(el('thead',{},head),el('tbody',{},visits.map((v,i)=>{
+      const p=plan.slots[i],hour=p===null?null:hours[Math.floor(p/3)];
+      const act=p===null?L('seaNone'):hour===v.from?L('seaKeep'):el('button',{type:'button',className:'act',textContent:L('seaApply',C.fmtTime(hour)),
+        onclick:async()=>{try{await C.api(ROLE,`/visits/${v.id}/move`,{method:'POST',body:{from:hour,note:'SEA loading period plan'}});await refresh();planTerminal();}catch(err){show('visit-err',err);}}});
+      return el('tr',{},[el('th',{scope:'row',textContent:v.plate}),el('td',{textContent:L('c_'+v.cargo)}),el('td',{textContent:C.fmtTime(v.from)}),
+        el('td',{textContent:p===null?'—':`${C.fmtTime(at(p))}–${C.fmtTime(at(p+1))}`}),el('td',{},act)]);})));
+  }
+  function fillSea(){$('sea-terminal').replaceChildren(...TERMINALS.map(t=>el('option',{value:t,textContent:L('t_'+t)})));}
   function renderVisits(){
     fillSelect($('f-status'),'allStatus',STATUS,k=>L('s_'+k));fillSelect($('f-terminal'),'allTerminals',TERMINALS,k=>L('t_'+k));
     fillSelect($('f-cargo'),'allCargo',CARGO,k=>L('c_'+k));fillSelect($('f-carrier'),'allCarriers',carriers(),company);
@@ -90,14 +142,26 @@
         acts.push(el('button',{type:'button',className:'act',textContent:L('move'),onclick:()=>moveVisit(v)}),
           el('button',{type:'button',className:'act',textContent:L('cancel'),onclick:()=>cancelVisit(v)}));
       }
+      // Trucks waiting at the external parking are called in when the terminal is ready (T-0034).
+      if(v.status==='accredited')acts.push(el('button',{type:'button',className:'act',textContent:L('callIn'),onclick:()=>callIn(v)}));
       const hist=el('details',{className:'hist'},[el('summary',{textContent:L('history')}),
         el('ol',{},(v.history||[]).map(h=>el('li',{textContent:`${C.fmtTime(h.at)} · ${h.by} · ${h.what}`})))]);
       return el('tr',{},[el('td',{textContent:`${C.fmtTime(v.from)}–${C.fmtTime(v.to)}`}),
         el('th',{scope:'row',textContent:`${v.plate}${v.trailer?' / '+v.trailer:''}`}),el('td',{textContent:company(v.carrier)}),
         el('td',{textContent:`${L('c_'+v.cargo)} · ${L('b_'+v.body)}`}),el('td',{textContent:L('t_'+v.terminal)}),
-        el('td',{},[chip(v),v.late?el('span',{className:'chip late',textContent:' '+L('late')}):null]),el('td',{},[...acts,hist])]);
+        el('td',{},[chip(v),v.late?el('span',{className:'chip late',textContent:' '+L('late')}):null,stayTag(v)]),el('td',{},[...acts,hist])]);
     }):[el('tr',{},el('td',{colSpan:7,textContent:L('noVisits')}))];
     $('visits').replaceChildren(el('thead',{},head),el('tbody',{},body));
+  }
+  // Live overstay: a truck inside past its allowed stay for its cargo class.
+  function stayTag(v){
+    if(v.status!=='in'||!v.stayUntil)return null;
+    const over=Math.floor((Date.now()-Date.parse(v.stayUntil))/60000);
+    return el('span',{className:'chip '+(over>0?'late':''),textContent:' '+(over>0?L('overTag',over):L('insideUntil',C.fmtTime(v.stayUntil)))});
+  }
+  async function callIn(v){
+    try{await C.api(ROLE,`/visits/${v.id}/callin`,{method:'POST',body:{}});await refresh();$('visit-err').textContent=L('callInDone');}
+    catch(err){show('visit-err',err);}
   }
   function renderLog(){
     const list=[...data.events].reverse();
@@ -130,14 +194,15 @@
   }
   function renderStats(){
     const rows=[...data.stats].sort((a,b)=>b.noShow/Math.max(1,b.visits)-a.noShow/Math.max(1,a.visits)||b.late-a.late);
-    const head=el('tr',{},['hCarrier','hVisits','hOnTime','hLateN','hNoshow','hNoshowRate','hCancelled','hTurn','hOver','hFee'].map(k=>el('th',{scope:'col',textContent:L(k)})));
+    const head=el('tr',{},['hCarrier','hVisits','hOnTime','hEarly','hLateN','hNoshow','hNoshowRate','hDev','hRebook','hCancelled','hTurn','hOver','hFee'].map(k=>el('th',{scope:'col',textContent:L(k)})));
     $('stats').replaceChildren(el('thead',{},head),el('tbody',{},rows.map(r=>el('tr',{},[el('th',{scope:'row',textContent:company(r.carrier)}),
-      ...[r.visits,r.onTime,r.late,r.noShow,`${Math.round(100*r.noShow/Math.max(1,r.visits))} %`,r.cancelled,r.turnroundMinutes?r.turnroundMinutes.toFixed(0):'—',r.overstays||0,r.surchargeEUR||0].map(x=>el('td',{textContent:String(x)}))]))));
+      ...[r.visits,r.onTime,r.early||0,r.late,r.noShow,`${Math.round(100*r.noShow/Math.max(1,r.visits))} %`,r.absDeviationMinutes?`${r.deviationMinutes>0?'+':''}${r.deviationMinutes} (±${r.absDeviationMinutes})`:'—',r.rebooked||0,r.cancelled,r.turnroundMinutes?r.turnroundMinutes.toFixed(0):'—',r.overstays||0,r.surchargeEUR||0].map(x=>el('td',{textContent:String(x)}))]))));
     $('risk').replaceChildren(el('thead',{},el('tr',{},['hWho','hRisk','hWhy'].map(k=>el('th',{scope:'col',textContent:L(k)})))),
       el('tbody',{},data.ratings.slice(0,12).map(r=>el('tr',{},[el('th',{scope:'row',textContent:r.label}),
         el('td',{textContent:r.risk+(r.blocked?' · ⛔':'')}),el('td',{textContent:(r.reasons||[]).join('; ')||'—'})]))));
   }
-  function render(){translateStatic();renderKpis();renderHeat();renderVisits();renderLog();renderRegistrations();renderMessages();renderStats();}
+  function render(){translateStatic();renderKpis();renderHeat();renderGateForecast();
+    if(!$('sea-terminal').options.length){fillSea();$('sea-run').onclick=planTerminal;}renderVisits();renderLog();renderRegistrations();renderMessages();renderStats();}
   async function refresh(){
     const day=C.dayParam(0);
     try{

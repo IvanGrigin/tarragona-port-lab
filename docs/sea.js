@@ -94,3 +94,22 @@ function gateQueueSEA(jobs,plan,capacity){
   return [wait(before),wait(plan.load)];
 }
 if(typeof module!=='undefined')module.exports.gateQueueSEA=gateQueueSEA;
+
+// One time model for the accounts and SEA (T-0043): a booking holds a one-hour gate window, and the terminal serves
+// three 20-minute loading periods inside each hour. Hourly capacity c is split so the three periods sum to c.
+function periodCaps(c){
+  const base=Math.floor(c/3),extra=c-3*base;
+  return [0,1,2].map(i=>base+(i<extra?1:0));
+}
+// Account visits of one terminal and day -> planSEA jobs. hourCaps[h] is the terminal capacity of hour h of the day,
+// hourOfVisit(v) the booked hour index. A truck may load in its booked hour or the next one; urgent cargo weighs 3.
+function accountsToSEA(visits,hourCaps,hourOfVisit,gatePerHour=126){
+  const m=hourCaps.length*3;
+  const terminal=hourCaps.flatMap(periodCaps),gate=hourCaps.flatMap(()=>periodCaps(gatePerHour));
+  const jobs=visits.map(v=>{
+    const start=3*hourOfVisit(v);
+    return {id:v.id,start,eta:start,end:Math.min(m-1,start+5),weight:v.cargo==='urgent'?3:1,cleared:true,cancelled:false};
+  });
+  return {jobs,terminal,gate};
+}
+if(typeof module!=='undefined')Object.assign(module.exports,{periodCaps,accountsToSEA});

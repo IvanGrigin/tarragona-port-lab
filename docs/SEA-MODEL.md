@@ -29,3 +29,14 @@ The traffic before scheduling comes from the earliest feasible periods of the el
 The comparison uses a greedy first-come, first-served policy under the same windows and resource capacities. Trucks are processed by gate ETA, with input order breaking ties. Each plan's weighted deviation covers its own assigned set.
 
 The separate gate queue estimate holds the accepted set fixed. For arrivals Aₜ and gate capacity g, the backlog obeys Bₜ = max(0, Bₜ₋₁ + Aₜ − g), starting from zero. The sum of 20Bₜ over all periods, including periods needed to clear the final backlog, gives simulated truck-minutes waiting. The comparison uses the same accepted trucks at their earliest feasible times and at their advised admission times. It assumes compliance and no unscheduled traffic. Actual queue delays, administrative processing and transport costs would require separate observations.
+
+## One time model across the site (T-0043)
+
+| Place | Unit | How it maps |
+|---|---|---|
+| Carrier, dispatcher and gate accounts | 1-hour gate window, ±30 min grace at the gate | the booking |
+| SEA planner (this page, dispatcher "Plan loading periods") | 20-minute loading period | three periods per gate hour; hourly terminal capacity c is split into ⌊c/3⌋ per period, the remainder to the first periods, so the three sum to c |
+| Gate forecast (forecast page, dispatcher) | hour | the booked hour, spread by the assumed punctuality |
+| Approach at 20 km | the booked window (60 min by default) | the same booking |
+
+In the dispatcher the bookings of one terminal and day become SEA jobs: start = first period of the booked hour, end = last period of the next hour (a truck may slip by one hour), weight 3 for urgent cargo, 1 otherwise. The plan gives each truck its 20-minute loading period; a truck the plan puts in the next hour can be moved with one click, which re-signs its pass and messages the carrier. Code: `periodCaps` and `accountsToSEA` in `sea.js`, test in `test_sea.cjs`.
